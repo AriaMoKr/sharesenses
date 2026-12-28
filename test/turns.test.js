@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Euler, Quaternion, Vector3 } from 'three';
+import { createAim, createTurns, heading, level, packTurn, pointing, readTurn, times } from '../public/js/turns.js';
+
+const DEG = 180 / Math.PI;
+const forward = (q) => new Vector3(0, 0, -1).applyQuaternion(new Quaternion(...q));
+const up = (q) => new Vector3(0, 1, 0).applyQuaternion(new Quaternion(...q));
+const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
+const same = (a, b, by) => ['x', 'y', 'z'].forEach((k) => near(a[k], b[k], by));
+
+test('as three’s own device controls had it, for any pose', () => {
+  for (const [alpha, beta, gamma, angle] of [[0, 90, 0, 0], [30, 60, -20, 0], [200, -100, 45, 90], [359, 10, -89, 270], [77, 178, 3, 180]]) {
+    const r = Math.PI / 180;
+    const q = new Quaternion().setFromEuler(new Euler(beta * r, alpha * r, -gamma * r, 'YXZ'));
+    q.multiply(new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -angle * r));
+    const ours = pointing({ alpha, beta, gamma }, angle);
+    near(Math.abs(new Quaternion(...ours).dot(q)), 1);
+  }
+});
+
+test('plain poses: held upright it looks level, flat on a table it looks down', () => {
+  const upright = pointing({ alpha: 0, beta: 90, gamma: 0 });
+  same(forward(upright), { x: 0, y: 0, z: -1 });
+  same(up(upright), { x: 0, y: 1, z: 0 });
+  same(forward(pointing({ alpha: 0, beta: 0, gamma: 0 })), { x: 0, y: -1, z: 0 });
+  // Turned to the left, and tipped to look 20° down.
+  near(heading(pointing({ alpha: 40, beta: 90, gamma: 0 })) * DEG, 40);
+  near(forward(pointing({ alpha: 0, beta: 70, gamma: 0 })).y, -Math.sin(20 / DEG));
+  // The front camera looks the other way, the same way up.
+  const front = pointing({ alpha: 0, beta: 90, gamma: 0 }, 0, true);
+  same(forward(front), { x: 0, y: 0, z: 1 });
+  same(up(front), { x: 0, y: 1, z: 0 });
+});
+
+test('a Tab S7 on its stand, lying on its side: a real reading (2026-12-27)', () => {
+  const q = pointing({ alpha: 360, beta: 0.6, gamma: -60.5 }, 90);
+  // It leans back, so its back camera looks down by as much, and the picture is the right way up.
+  near(Math.asin(forward(q).y) * DEG, -29.5, 0.1);
+  assert.ok(up(q).y > 0.85);
+});
+
+test('no sensor, no direction', () => {
+  assert.equal(pointing({ alpha: null, beta: null, gamma: null }), null);
+});
+
+test('the heading of a level direction, and of one straight up or down', () => {
+  for (const yaw of [0, 1, -2.5, 3]) near(heading(level(yaw)), yaw);
+  const tipped = (yaw, by) => times(level(yaw), [Math.sin(by / 2), 0, 0, Math.cos(by / 2)]);
+  for (const by of [-1.2, 0.7, -Math.PI / 2, Math.PI / 2, -1.56]) near(heading(tipped(0.8, by)), 0.8);
+});
+
+test('a reading survives being sent, and nonsense doesn’t', () => {
+  const sent = packTurn(1234.5, level(0.3));
+  // As it arrives: bytes, perhaps in the middle of a larger buffer.
+  const shifted = new Uint8Array(49);
+  shifted.set(new Uint8Array(sent.buffer), 9);
+  for (const got of [readTurn(sent.buffer), readTurn(shifted.subarray(9))]) {
+    near(got.t, 1234.5);
+    near(heading(got.q), 0.3);
+  }
+  for (const bad of [null, 'x', {}, new ArrayBuffer(8), packTurn(NaN, level(0)), packTurn(1, [0, 0, 0, 0]), packTurn(1, [NaN, 0, 0, 1])]) assert.equal(readTurn(bad), null);
+});
+
+/** The camera's clock is 5000 behind this one, and messages take 4 ms or more. */
+const arrive = (t, held = 0) => t + 5000 + 4 + held;
+
+test('where it pointed at a moment: between two readings, a blend', () => {
+  const turns = createTurns();
+  assert.equal(turns.any, false);
+  for (let i = 0; i <= 60; i++) turns.add({ t: i * 16, q: level(i * 0.01) }, arrive(i * 16, i % 3 ? 25 : 0));
+  assert.equal(turns.any, true);
+  // Held-up messages don't move the clocks apart: right but for the quickest message's 4 ms.
+  near(heading(turns.at(5000 + 4 + 480)), 0.3, 1e-3);
+  near(heading(turns.at(5000 + 4 + 488)), 0.305, 1e-3);
+  near(heading(turns.at(9e9)), 0.6, 1e-9);
+  near(heading(turns.at(0)), 0, 1e-9);
+});
+
+test('the screen turns as the camera does, from where it was put', () => {
+  const aim = createAim();
+  aim.place(1);
+  // The camera's own heading starts anywhere: here 2.5 to the left, and 20° down.
+  const down = [Math.sin(-10 / DEG), 0, 0, Math.cos(-10 / DEG)];
+  const first = aim.turn(times(level(2.5), down));
+  near(heading(first), 1);
+  near(forward(first).y, -Math.sin(20 / DEG));
+  near(heading(aim.turn(level(2.8))), 1.3);
+  // Told to hold, it levels and stays; and goes on from there.
+  near(heading(aim.hold()), 1.3);
+  near(forward(aim.hold()).y, 0);
+  near(heading(aim.turn(level(-1))), 1.3);
+  near(heading(aim.turn(level(-1.1))), 1.2);
+  // The other camera, looking the other way: no jump.
+  aim.loosen();
+  near(heading(aim.turn(level(2))), 1.2);
+  // Put in front again.
+  aim.place(-2);
+  near(heading(aim.turn(level(0.4))), -2);
+});
+
+test('still for a while, then moved: it didn’t creep there meanwhile', () => {
+  const turns = createTurns();
+  turns.add({ t: 0, q: level(0) }, arrive(0));
+  turns.add({ t: 2000, q: level(1) }, arrive(2000));
+  near(heading(turns.at(arrive(1000))), 0, 1e-9);
+  near(heading(turns.at(arrive(1975))), 0, 1e-9);
+  near(heading(turns.at(arrive(2000))), 1, 1e-9);
+});
+
+test('the short way round, and late messages out of turn', () => {
+  const turns = createTurns();
+  turns.add({ t: 0, q: level(3.1) }, arrive(0));
+  turns.add({ t: 20, q: level(-3.1).map((n) => -n) }, arrive(20));
+  turns.add({ t: 10, q: level(0) }, arrive(30)); // older than what is known
+  near(Math.abs(heading(turns.at(arrive(10)))), Math.PI, 1e-3);
+});
+
+test('clocks that drift apart are followed, both ways', () => {
+  for (const drift of [2e-5, -2e-5]) {
+    const turns = createTurns();
+    let t = 0;
+    for (; t < 6e5; t += 1000) turns.add({ t, q: level(0) }, arrive(t * (1 + drift)));
+    turns.add({ t, q: level(0) }, arrive(t * (1 + drift)));
+    turns.add({ t: t + 20, q: level(1) }, arrive((t + 20) * (1 + drift)));
+    near(heading(turns.at(arrive((t + 10) * (1 + drift)))), 0.5, 0.01);
+  }
+});

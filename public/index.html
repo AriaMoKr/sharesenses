@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="description" content="A telepresence test: a tablet or phone sends its camera and sound, and a headset shows them on a screen fixed in space.">
+<title>Telepresence test</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='14' width='52' height='36' rx='6' fill='%236ea0ff'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%230b0d12'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","common/":"./vendor/common/","layersharedsession/":"./vendor/layersharedsession/","trystero":"./vendor/trystero-nostr/index.mjs","@trystero-p2p/core":"./vendor/trystero-core/index.mjs","@noble/secp256k1":"./vendor/noble-secp256k1/index.js"}}</script>
+</head>
+<body>
+
+<main id="start">
+  <div class="card">
+    <h1>Telepresence test</h1>
+    <p>A tablet or phone sends its camera and sound, and a headset shows them. Open this page on both devices with the same code.</p>
+    <form id="start-form" autocomplete="off">
+      <label for="code">Code</label>
+      <div class="row">
+        <input id="code" name="code" type="text" maxlength="60" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="start-error">
+        <button type="button" id="new-code">New code</button>
+      </div>
+      <p id="start-error" class="bad" role="alert"></p>
+      <button class="main" name="as" value="viewer">This is the headset</button>
+      <button name="as" value="camera">This is the camera</button>
+    </form>
+  </div>
+</main>
+
+<main id="camera" hidden>
+  <video id="preview" muted playsinline autoplay aria-label="What the camera sees"></video>
+  <div class="panel">
+    <header><h1>Camera</h1><a class="back" href="./">Change device or code</a></header>
+    <p>Code for the headset <strong id="camera-code" class="code"></strong></p>
+    <div class="row">
+      <button type="button" id="camera-toggle" class="main">Start camera</button>
+      <button type="button" id="depth-start" hidden>Start in 3D</button>
+    </div>
+    <p id="camera-status" role="status"></p>
+    <ul id="viewers"></ul>
+    <div id="depth" hidden>
+      <button type="button" id="depth-toggle" aria-describedby="depth-says"></button>
+      <p id="depth-says" class="muted"></p>
+    </div>
+
+    <label for="camera-list">Camera</label>
+    <select id="camera-list"><option value="">The back camera</option></select>
+    <label for="picture">Picture</label>
+    <select id="picture"></select>
+    <p id="gave" class="muted"></p>
+    <div id="lens" hidden>
+      <label for="lens-mm">Lens in mm, so things look life-size</label>
+      <div class="row">
+        <input id="lens-mm" type="number" min="8" max="200" step="0.1" inputmode="decimal" aria-describedby="lens-from">
+        <button type="button" id="lens-auto" hidden>Set it for me</button>
+      </div>
+      <p id="lens-from" class="muted"></p>
+    </div>
+    <label class="tick"><input id="microphone" type="checkbox" checked> Send sound from this microphone</label>
+    <label class="tick"><input id="hear" type="checkbox" checked> Play the headset’s voice</label>
+
+    <details>
+      <summary>Quality</summary>
+      <label for="rate">Data for the picture</label>
+      <select id="rate"></select>
+      <label for="codec">Video format</label>
+      <select id="codec"></select>
+    </details>
+    <details>
+      <summary>Log</summary>
+      <ol id="camera-log" class="log"></ol>
+    </details>
+    <p id="allowed" class="muted" hidden><span id="allowed-count"></span> <button type="button" id="forget">Ask about everyone again</button></p>
+  </div>
+</main>
+
+<main id="viewer" hidden>
+  <div id="view"></div>
+  <div class="panel">
+    <header><h1>Headset</h1><a class="back" href="./">Change device or code</a></header>
+    <p id="viewer-status" role="status"></p>
+    <div class="row">
+      <button type="button" id="enter-vr" class="main" disabled>Enter VR</button>
+      <button type="button" id="enter-ar" disabled>Show it in my room</button>
+    </div>
+    <p id="viewer-note" class="bad" role="alert"></p>
+    <pre id="viewer-numbers"></pre>
+    <p class="muted">In VR, B or Y opens a menu with these settings; with bare hands, the small Menu button below the picture does. The trigger or a pinch puts the screen in front of you. A thumbstick changes its size (up, down) and distance (left, right), A or X puts both back, and the grip shows the numbers.</p>
+    <p class="muted">“Pin to a spot” in that menu stands the picture where you point, such as above a tablet on a table, and there it stays as you walk about. Point at it and hold the trigger to drag it. A or X brings it back around you.</p>
+
+    <button type="button" id="unmute" class="main" hidden>Turn on the sound</button>
+    <label class="tick"><input id="sound" type="checkbox" checked> Sound</label>
+    <label for="volume">Volume</label>
+    <input id="volume" type="range" min="0" max="100" value="100">
+    <label class="tick"><input id="talk" type="checkbox"> Talk back through this microphone</label>
+
+    <label class="tick"><input id="move" type="checkbox" checked> In VR, the screen moves with me</label>
+    <label class="tick"><input id="turn" type="checkbox" checked> In VR, the screen turns with the camera</label>
+    <p id="turn-says" class="muted"></p>
+    <label class="tick"><input id="deep" type="checkbox" checked> In VR, show it in 3D when the camera sends that</label>
+    <label for="size">Screen size: <span id="size-says"></span></label>
+    <input id="size" type="range" step="1">
+    <label for="distance">Screen distance: <span id="distance-says"></span></label>
+    <input id="distance" type="range" step="0.1">
+    <div class="row">
+      <button type="button" id="usual">Life-size</button>
+      <button type="button" id="place">Put it in front of me</button>
+    </div>
+    <p id="sees" class="muted"></p>
+    <p class="muted">The camera knows this device as <span id="me"></span>.</p>
+    <details>
+      <summary>Log</summary>
+      <ol id="viewer-log" class="log"></ol>
+    </details>
+  </div>
+</main>
+
+<noscript><p class="card">This page needs JavaScript.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

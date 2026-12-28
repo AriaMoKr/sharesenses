@@ -1,0 +1,131 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository.
+
+## What this is
+
+A telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a
+screen in the direction the camera points (three.js 0.186, plain ES modules, no bundler or build step). `README.md` covers
+running it on the devices, using it, what the numbers mean and what has been measured. `public/` is the
+whole site. It uses AriaMoKr/layersharedsession to connect and AriaMoKr/common for its tools, as the
+Hallway's sites do.
+
+## Commands
+
+```bash
+npm install   # postinstall: common's vendor copy, what vendor.json lists into public/vendor/ (gitignored)
+npm start     # common's dev server on http://127.0.0.1:8097/ (for a device: adb reverse tcp:8097 tcp:8097)
+npm run https # tools/serve-https.mjs: the same, and https on 8497 for the home network, with tools/cert.mjs's certificate
+npm test      # node --test "test/*.test.js"
+npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay of its own. Its parts
+              # run up to four at once, each in a Chrome of its own; npm run e2e -- pin swing for some
+```
+
+## Layout
+
+- `main.js`: the first page. The role (`?as=camera|viewer`) and the code (`?room=`) go in the address,
+  then the role's module is imported, so the camera never loads three.
+- `link.js`: joins through the layer's `joinSession`, then asks Trystero's `joinRoom` for the same
+  room, which gives the one already joined, to send streams. The layer has no video of its own.
+  `APP_ID` is this site's own, so a code shared with the Hallway's sites can't lead to a camera.
+  `QuickConnection` goes in as Trystero's `rtcPolyfill` option, for `sdp.js`'s starting rate.
+- `camera-page.js`: the camera, the microphone, who may watch, and each sender's rate and codec.
+- In 3D, on the tablet: `depth-camera.js` (Chrome's AR session: the picture as a video track, and with each
+  one the depth and the camera's place). `depth.js`, pure: the depth as a grid, its edges sharpened, and packed.
+  `steady.js`, pure: evens out what the depth wavers by. `strip.js`: the number written into each picture, and
+  how to read it, for both ends' shaders.
+- In 3D, on the headset: `relief.js` (the picture laid over its depth, by the graphics chip) and `stage.js`,
+  pure (where the scene stands around you, and when it takes you along). `depth-worker.js` unpacks the depth
+  off the page's thread. `aside.js`: small pictures worked out on the side, for `relief.js` and `glance.js`.
+- `viewer-page.js`: the headset: asking the camera, the scene, VR and AR, the sound both ways.
+- `menu.js` (the menu in VR, on common's `Panel`, and bare hands' small button for it) and `hands.js`
+  (rays, buttons, gestures and sticks; pinning and dragging the picture). `viewer-page.js` gives the menu
+  what to show (`showMenu`) and what its buttons do, by pressing the page's own switches where it has them.
+- `screen.js` (the screen's place and size), `feed.js` (the video, its texture, its delay and when each
+  frame was taken), `glance.js` (the picture's brightness along its sides, for `timing.js`), `label.js`
+  (words in space): three.
+- `turns.js`, pure: which way the camera points. `pointing` (a deviceorientation event to a quaternion),
+  `createTurns` (where it pointed at a time, from readings by the camera's clock), `createAim` (the
+  screen's own direction, lined up with it). `timing.js`, pure: how much earlier frames were taken than
+  they say, found by laying the picture's sliding over the sensor's turning.
+- `pin.js`, pure: which spot a pointer means, how a screen stands so that it faces you with the point you
+  hold at your ray (`stand`), and where a pinned one goes when the headset recentres (`jumped`, `carry`).
+- Pure, and tested in Node: `optics.js` (lens to angles to screen size), `lens.js` (which lens a camera
+  has: entered here before, else `DEVICES`, else a guess), `numbers.js` (getStats to words),
+  `cameras.js` (choices and constraints), `code.js`, `allowed.js` (who was allowed before), `choices.js`
+  (yes or no, remembered), `sdp.js`.
+- `tools/cert.mjs` makes this computer's certificates in `~/.telep`, never in the project: an authority
+  limited by name constraints, and the server's, renewed when the address changes or it nears its end.
+  Its tests need openssl, and are skipped without it.
+- Messages on the layer's `watch` channel: a viewer sends `{ key }`, a camera answers
+  `{ state: 'asking'|'allowed'|'refused', mm, front, on, deep, placed }` (`deep`: it sends in 3D; `placed`: AR
+  knows where the tablet is). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
+  bytes for each reading of the motion sensor: the camera's time and a quaternion. On the `depth` channel, one
+  message for each picture in 3D: `depth.js`'s `Taken`.
+- `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly.
+
+## Worth knowing
+
+- **Nothing may be sent before Allow, or after it's taken back.** In camera-page.js only `send()`
+  sends streams, for viewers whose state is `allowed`; `tellTurn` and `tellDepth` go to `watching()`. Sending takes a moment, so `send()` looks again afterwards
+  (`v.sent` is another array once the device was sent away). The e2e checks both, also for two quick
+  taps. Turning a device down also forgets that it was allowed.
+- After **Stop camera** the old session takes a moment to leave, and a headset may still ask in it.
+  `join()`'s listeners ignore that (`over()`); noted, it was taken for served after a restart.
+- **The screen turns only with a new frame**, to where the camera pointed when that frame was taken. Then
+  what is in the picture stays where it really is. Turned between frames, or by the sensor's latest word,
+  the picture swims. `captureTime` alone won't do: it leaves out the camera's own delay, and is off by a
+  constant of tens of ms. `timing.js` finds the sum. The e2e's `swing()` measures it with a made-up
+  camera; change nothing in this chain without it.
+- **In 3D a picture must be laid over its own depth and place**, and Chrome doesn't say which of the camera's
+  pictures it shows. So each has its number written into it, and the shader reads it and looks the rest up:
+  no timing, no reading back. The page itself learns the number a frame or two later (`relief.seen`), which is
+  good enough for where the scene stands. The numbers go round every 256, so rows ahead are struck out.
+- **Either can be there first**, the picture or what goes with it. `relief.js` keeps the last 8 pictures and shows
+  the newest complete one. Laid over the newest depth instead, the scene jumped by up to 14°. What is on show
+  keeps its slot, its layer and its row, since the video can stand still while the rest goes on.
+- ARCore's depth differs a little with each picture. `steady.js` weighs each distance against what was known of
+  the same place, seen from where the camera is now; more patience there, and what moves trails its edges.
+  With nothing new, Chrome gives the last map again: it belongs to where the tablet was then.
+- **At rest ARCore gives no depth at all**, as it goes by how things shift. So the tablet goes on with the last
+  one while it's about there (`ABOUT`), and sends it again every second while it's in the very place (`HERE`),
+  for a headset that has come since. `relief.js` lays pictures without their own over the last, by the same rule.
+- A page that isn't on the screen gets no camera (NotAllowedError, as if it weren't allowed). Another app in
+  front ends AR, a moment before the page counts as off the screen, so waiting for that isn't enough: back on
+  the screen without a live camera, the page asks for it again.
+- AR and `getUserMedia` can't both have the camera: `toDepth()` and `toCamera()` let the one go first, and wait
+  a moment. AR may only be started within some 5 s of a tap.
+- Asked for depth that wasn't granted, `getDepthInformation` throws. ARCore's depth is smoothed over edges;
+  `sharpened` undoes that, or things would trail skirts.
+- A message of up to 16 kB goes out at once; Trystero first asks the other side about a larger one. So a
+  depth that would be larger is packed in coarser steps.
+- After Stop and Start the headset finds the camera within half a second, unless Trystero's goodbye was lost,
+  for which it allows a tenth of a second. Then it takes some 10 s.
+- What `timing.js` learned holds only for the clock it was learned by. In the first second or two Chrome
+  gives no `captureTime`, and `feed.js` goes by the frame's arrival, which is some 70 ms off from it.
+  `feed.clock` says which it is, and `look()` starts over when it changes. Each answer comes with its
+  standard error, from how sharp the fit is and how noisy; a rule of thumb here threw most good ones away.
+- **The headset gives bare hands only to a page that asks for `hand-tracking`.** A hand has a gamepad
+  too, but its buttons are gestures: 4 is the menu's (a pinch with the palm up), not A.
+- A `reset` of the reference space (recentring) doesn't say how far it moved: Chrome gives no `transform`.
+  So a pinned picture goes by the head, which can't have jumped itself.
+- While it's pinned, the words, the numbers and the small Menu button hang on the picture (`hang()`).
+- An error thrown in the animation loop stops the drawing for good, in VR too. `look()` is guarded.
+- Each sending is a new `MediaStream`: Trystero takes one it has carried before for the one already
+  there, so a device stopped and allowed again at once would get nothing.
+- The picture and the sound are separate streams on purpose: in one, Chrome delays the picture to keep
+  it in step with the sound.
+- `tune()` runs every second, because a codec can be chosen only once both browsers have agreed on
+  their list, and it changes nothing when all is as wanted.
+- A phone or tablet opens one camera at a time: `changeCamera()` stops the old one first, and the
+  changes queue.
+- The delay is `requestVideoFrameCallback`'s `captureTime`. To check it, draw the time into the
+  picture. Two traps: a busy scene at a low rate garbles the drawing, so give every bit its opposite
+  as a check, and copy the strip out of the frame once per reading, not once per bit.
+- A browser doesn't say how wide a camera sees. `lens.js` knows the Tab S7 from `adb shell dumpsys
+  media.camera`: a lens is focal length × 43.27 / the sensor's diagonal. That is truer in the middle
+  than a spec sheet's figure, which goes by the corner-to-corner angle an ultrawide stretches.
+- A tab behind another gets no animation frames, so the e2e gives each device a window of its own.
+- `globalThis.telepTest` is the e2e's way in: its `config` goes to Trystero, and the pages put their
+  parts on it. It's never set otherwise.
+- Client addresses stay relative (tested), so the site can live in a folder of GitHub Pages.

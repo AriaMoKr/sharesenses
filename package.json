@@ -1,0 +1,29 @@
+{
+  "name": "telep",
+  "version": "0.1.0",
+  "description": "A telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a screen fixed in space, peer to peer over WebRTC.",
+  "keywords": ["webxr", "threejs", "webrtc", "telepresence", "meta-quest"],
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "node node_modules/common/tools/vendor.mjs",
+    "start": "node tools/serve.mjs",
+    "https": "node tools/serve-https.mjs",
+    "test": "node --test \"test/*.test.js\"",
+    "e2e": "node tools/e2e.mjs"
+  },
+  "dependencies": {
+    "common": "github:AriaMoKr/common#v0.8.4",
+    "layersharedsession": "github:AriaMoKr/layersharedsession#v0.3.1",
+    "three": "0.186.1",
+    "trystero": "0.26.0"
+  },
+  "devDependencies": {
+    "iwer": "^2.5.0",
+    "ws": "^8.18.0"
+  }
+}

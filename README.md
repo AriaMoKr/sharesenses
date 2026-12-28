@@ -1,0 +1,280 @@
+# Telepresence test
+
+A tablet or phone stands where you want to be, or is carried about there, and sends its camera and
+sound. A Quest 3 shows the picture life-size in the direction the camera points, in VR or over your own
+room, and can talk back. From a tablet with Google's AR it can come [in 3D](#in-3d). It's a test bench: it
+says how late the picture is, how sharp it is and what holds it back.
+
+It is a static site, run peer to peer over WebRTC. The devices find each other as the shared sessions
+of the Hallway's sites do, through [layersharedsession](https://github.com/AriaMoKr/layersharedsession)
+and public Nostr relays, so there is no server to run. The picture and sound go straight between the
+devices.
+
+First tried on a Galaxy Tab S7 and a Quest 3 on 2026-12-27: see [What we've found](#what-weve-found).
+
+## Trying it
+
+```bash
+npm install
+npm start        # http://127.0.0.1:8097/
+```
+
+Browsers give a page the camera and VR only over https or from `localhost`. So each device borrows the
+PC's address with adb, over USB or Wi-Fi debugging. adb comes with Android's platform-tools, and with
+Meta Quest Developer Hub in `resources/bin`. Both devices need USB debugging on (the Quest in developer
+mode).
+
+```bash
+adb devices                                    # the serial of each device
+adb -s <tablet> reverse tcp:8097 tcp:8097
+adb -s <headset> reverse tcp:8097 tcp:8097
+```
+
+Then, with both devices on Wi-Fi (only the page comes through adb):
+
+1. **On the tablet**, open `http://localhost:8097` in Chrome, choose **This is the camera**, then
+   **Start camera**. It shows a code.
+2. **On the Quest**, open the same address in its browser, enter the code, and choose **This is the
+   headset**. The browser remembers the code for next time.
+3. **On the tablet**, tap **Allow**. It is asked once for each headset.
+4. **On the Quest**, choose **Enter VR**, or **Show it in my room**.
+
+Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
+
+### At home, over https
+
+For a device that can't use adb, such as an iPad, or to do without it:
+
+```bash
+npm run https    # https://<this computer's address>:8497/, and http://127.0.0.1:8097/ as before
+```
+
+The first time, it makes this computer's own certificate with openssl, in `~/.telep`, and it prints the
+address. The certificate is renewed by itself when it runs out or the computer's address changes.
+Devices don't know it, so each has to be told once:
+
+| | |
+|---|---|
+| Quest | Open the address in its browser, then **Advanced**, and proceed. |
+| Android | The same. Or trust it for good: open `/telep-ca.crt` at the address, then install it in Settings as a **CA certificate** (search for that). |
+| iPad, iPhone | In Safari, open `/telep-ca.crt` at the address, go past the warning and allow the download. In Settings, install it under **General → VPN & Device Management**, then turn it on under **General → About → Certificate Trust Settings**. |
+
+A device that trusts it can't be fooled about any other site: it can vouch only for `localhost`, this
+computer's name and addresses on private networks (`test/cert.test.js` tries). Take it off a device
+that no longer needs it.
+
+Anyone on the home network can open the page then, but not a camera, which still takes the code and an
+**Allow**. A browser keeps those by address, so at a new address it asks once more. If a device can't
+reach the page, the computer's firewall must let this Node in on private networks. Keeping the
+computer's address the same (a reservation in the router) saves telling devices again.
+
+An iPad has run it, and it worked (2026-12-27). Not tried yet: the camera of a device that was only told to
+go past the warning.
+
+## In the headset
+
+| | |
+|---|---|
+| Trigger, or a pinch | Puts the screen in front of you, at eye height, and lines the camera up with the way you face |
+| B or Y | Opens and closes the menu |
+| Thumbstick up, down | Larger, smaller |
+| Thumbstick left, right | Nearer, farther (it stays the same size to the eye) |
+| A or X | Life-size again, 4 m away. A pinned picture comes back around you |
+| Grip | Shows or hides the numbers |
+
+With bare hands, point at the small **Menu** button below the picture and pinch. The left hand's own
+menu gesture, a pinch with the palm up, should open it too (tried only in the emulator).
+
+The screen never turns with your head. The headset redraws it at once as you look around, however late
+the picture itself is, so that stays smooth.
+
+### The menu
+
+It has the settings of the headset's page: whether the screen moves with you and turns with the camera,
+its size and distance, the sound, talking back, and the numbers. Point and pull the trigger, or pinch;
+hold on to slide. The page and the menu always agree, and the browser remembers the same choices.
+
+**Talk back** works there once the microphone has been allowed on the page, as the browser can't well
+ask for it in VR.
+
+### Pinned to a spot
+
+For a tablet that lies or stands on a table, where you look down at it, the picture can stand there too:
+
+1. Choose **Show it in my room**, to see the table. In VR it works the same, but you can't see it.
+2. In the menu, choose **Pin to a spot…**. The picture hangs on your pointer, 60 cm wide.
+3. Point at the tablet, and pull the trigger or pinch.
+
+It leans back to face you, and stays there as you walk round it and look down at it. The camera's
+turning doesn't move it either. To move it, point at it and hold the trigger or the pinch: it comes along
+and turns to face you. The thumbstick makes it larger or smaller. **Back around me** in the menu, or A or
+X, brings it back.
+
+The headset doesn't tell the page where the table is. Pointed down at, it's taken to be 72 cm high; for a
+lower one, push the thumbstick right before you pull the trigger, until the picture stands on it.
+
+### Following you and the camera
+
+Two choices, on the headset's page and in the menu, both on until you turn them off. The browser
+remembers them.
+
+- **The screen moves with me:** it keeps its distance as you walk. Off, it stays where it was put.
+- **The screen turns with the camera:** the picture hangs in the direction the camera points, level,
+  however the tablet is held or turned. Off, it stays level where it is.
+
+With both, someone can carry the tablet about, you for one, and the picture stays around you. To line
+the two up, point the camera the way you face and pull the trigger. The tablet's motion sensor doesn't
+know north and drifts a little over minutes; the trigger puts that right too. A camera without such a
+sensor, as in a laptop, leaves the screen level.
+
+Turn the tablet about for a few seconds the first time in VR. The headset compares how the picture slides
+with how the sensor says it turned, and so learns how old each frame really is. Until then the picture
+may swim a little when the tablet is turned.
+
+Walk about with **Show it in my room**. In VR you can't see the floor, and the picture is a moment late.
+
+## In 3D
+
+Android's AR (ARCore) knows with each picture where the tablet is, which way it points and how far things
+are. So the headset can stand the scene around you at its real size, and you can lean to look round things.
+
+1. **On the tablet**, hold it the way you'll use it (lying on its side it sees more across), and tap **Start
+   in 3D**, or **Send it in 3D** when the camera is on already. The first time, the browser asks whether this
+   page may see the room and the camera's picture. AR takes the whole screen, and leaving that ends it: then
+   the flat picture is back.
+2. Move it slowly about. The page says when it has found its place, and when it knows how far things are:
+   the Tab S7 has no sensor for that, and works it out from how things shift as it moves. Until then the
+   picture is flat.
+3. **On the Quest** there is nothing to choose. The trigger puts you where the camera is, facing its way.
+
+- **It stays where it is.** As the tablet is turned or carried, its picture moves over the scene like a
+  torch's light, and things stay put.
+- **It takes you along.** When someone else carries the tablet off, you follow some 25 cm behind it. Carry
+  it yourself, and the scene stays in your room as you walk through it. With **With me** off in the menu,
+  you stay where you are.
+- **Pinned to a spot**, it's a small model of the scene, raised out of the picture.
+- **3D** in the menu, or on the headset's page, makes it flat again. **Back to the flat picture** on the
+  tablet, or its own Back, returns the ordinary camera, and with it the ultrawide.
+
+What it can't do:
+
+- An iPad can't send in 3D: its Safari has no AR for web pages, so the button isn't there.
+- AR uses the main camera, so you see 67° across, not the ultrawide's 104°.
+- It knows only what the camera sees now. What was behind something shows as a stretched edge when you lean.
+- Distances come in a grid of some 144 × 90 over the picture, so fine things have rough edges. Plain walls,
+  glass and shiny things are guessed badly. The tablet's page says by how much the depth wavers.
+- With the tablet at rest it knows only what it last measured. So people and things that have moved since are
+  painted on what was there before. Moving the tablet a little measures anew.
+- Everything is as large and as far as it is, so there's no size or distance to set.
+
+## Life-size
+
+Things look life-size when the screen fills the same angle as the lens sees. The camera page sets the
+lens by itself whenever the camera changes, and says how it knows: from the device's own figures for
+the Tab S7, from the spec sheets for the Galaxy S23 and S24, and a guess for anything else. If things
+don't look life-size, change the number (a smaller one makes everything larger). It's kept for that
+camera; **Set it for me** gives it back.
+
+| Lens | 16:9 sees | 4:3 sees |
+|---|---|---|
+| Tab S7 main, 26 mm | 67° × 41° | 67° × 53° |
+| Tab S7 ultrawide, 13.6 mm | 104° × 71° | 104° × 87° |
+| Galaxy S23 or S24 main, 24 mm | 72° × 44° | 72° × 57° |
+| Galaxy S23 or S24 ultrawide, 13 mm | 106° × 74° | 106° × 90° |
+
+These are worked out from the lenses, and a device may crop its video further. To check, stand the
+tablet 1 m from a wall: 67° across is 1.33 m of wall, and 104° is 2.56 m.
+
+On the Tab S7, Chrome starts with **Back camera 2**, the ultrawide, which fills more of your view.
+**Back camera 0** is the main lens, sharper and narrower. On another device, if the **Camera** list has
+more than one back camera, try each.
+
+## The numbers
+
+| | |
+|---|---|
+| delay | From Chrome receiving a frame from the camera to the headset being able to show it. On one PC it was mostly within 15 ms of the true figure. It leaves out the camera's own time before that and the headset's display. |
+| waiting | How long frames are held to be shown evenly. It grows when the network is uneven. |
+| encoding, decoding | A frame's time on each device. "By the chip" is the video hardware, "by the processor" is slower and warmer. |
+| held back by | What keeps the camera from sending more: its own speed, or the network. |
+| froze | How often the picture has stopped for a moment. |
+| depth | In 3D: how fine the distances are, how often they come, and how much each map takes; and how many pictures were there before it, and had to wait. The delay is then from the camera taking a picture to the headset showing it, as its number tells. |
+| drawing | How often the headset draws, 72 to 120 times a second, and how often it was late with it. If that is more than now and then, the headset is what can't keep up. |
+| straight, or through a relay | Whether the devices reach each other directly. |
+
+**Picture**, **Data for the picture** and **Video format** on the camera page are there to be
+compared. When the network is short, the picture keeps the size you chose and comes less often.
+
+## Who can watch
+
+The code brings the devices together, but it doesn't open the camera. The camera's page asks about
+each new device, and sends nothing until someone taps **Allow**. It then remembers that device, so you
+can come back with nobody there. **Ask about everyone again** forgets them all. The camera is off until
+**Start camera** is tapped, also after a reload.
+
+## What we've found
+
+On a Galaxy Tab S7 (Chrome 159) and a Quest 3 (browser 158), over home Wi-Fi (2026-12-27):
+
+- The two met, and the picture went straight between them at 1920 × 1080 from the ultrawide, about 24
+  frames a second to each of two tabs on the Quest, 7 to 9 Mbit/s each.
+- The tablet's chip encodes VP8, at 32 to 36 ms a frame with two tabs watching.
+- The network took 7 to 62 ms there and back.
+- **On 5 GHz Wi-Fi 6** (timed with `ping`, the site not running): each device and the router are 4 ms apart
+  there and back, 99% within 8 ms, and nothing got lost. From the tablet to the Quest and back it's usually
+  8 ms, but 5 to 10% took 30 to 85 ms. It seems the Quest's Wi-Fi naps between packets: while it sent a small
+  one of its own every 20 ms, none took more than 23 ms. With the picture running that makes no difference:
+  sending such packets from the headset's page or not, switched every 7.5 s for a minute, the slowest 5% of
+  770 pictures each came 51 ms after the quickest. So the page doesn't.
+- **In VR, in 3D, on 5 GHz:** 27 to 29 pictures a second at 10 to 12 Mbit/s, none lost, 125 to 137 ms from the
+  tablet to the eye. Of that, encoding takes 20 ms, arriving whole 8, waiting to be shown evenly 27 to 54, and
+  decoding 15 to 19. The headset draws 90 a second.
+- With the ultrawide at 13.6 mm, things look life-size in the headset.
+- Not measured yet: the delay in the headset, and one tab alone.
+- **3D works between the two:** 28 to 30 pictures a second, each with its depth, 3 ms of the page's work and
+  20 ms of encoding for each, and about 12 Mbit/s. With a made-up room in place of the camera, a picture took
+  85 ms from the tablet to a browser on a PC.
+- **It looked a little glitchy at first.** Two causes were found, and are fixed since: a picture that was there
+  before its depth was laid over another's, and depth that wavers was shown as it came. It's better since.
+- **The Tab S7's depth** wavers by 2.0 to 2.2% from one picture to the next. Standing still on a table, it
+  gave none at all: 0 of 253 pictures. The scene went flat then, until the tablet was moved. Now the last
+  known depth stays in use while the tablet is about there, and the scene stays in 3D on the table.
+- AR ends when another app comes to the front. The ordinary camera is back once the page is on the screen again.
+
+In Chrome 156 on one PC (2026-12-27):
+
+- **Starting:** left to itself, Chrome sent the picture at 480 × 270 for more than 11 s. It now starts
+  at 1920 × 1080 (`public/js/sdp.js`).
+- **After the network dips** (a busy scene, held to 0.3 Mbit/s for 5 s): Chrome's own way, a smaller
+  picture, had not grown back 9 s later. Keeping the size, it was back in 2 s.
+- **Turning with the camera:** a made-up camera swung 30° to each side past a fixed mark, as fast as 47° a second.
+  Hung by the frame's time as the headset learns it, the mark stayed within about half a degree of its
+  place; by the sensor's latest word, it was off by up to 9°. It takes 1 to 3 s of turning to learn.
+- **In 3D:** a made-up tablet was carried about in a made-up room. Seen from where the camera began and from
+  a step to the side, two marks were within 0.1° of where they are; shown flat, they were 3° to 10° off.
+- **In 3D, what goes wrong:** where the depth and the place came 0.15 s after their pictures, the marks jumped by
+  4° to 7° as it was at first, and once by 14° just because the PC was busy. Showing only complete pictures,
+  they stay within 0.1°. With distances that waver by 2.5% and edges that tremble by a cell, 1.1% of the scene
+  changed from one picture to the next while nothing moved; steadied, 0.6%.
+- **The delay figure**, checked against the time drawn into the picture itself: with an easy scene,
+  true 56 ms, shown 47 to 49; with a busy one, true 251 to 264 ms, shown 258 to 275. One reading, as
+  the delay jumped, was 57 ms too low.
+
+## Limits
+
+- One lens gives no depth: but [in 3D](#in-3d), the picture is flat, however large.
+- With several cameras on one code, the headset shows the last one to start.
+- Some networks keep devices from reaching each other directly. Those need a TURN relay, which isn't
+  set up.
+- The tablet's screen must stay on, with this page on it, or Chrome stops the camera. The page keeps
+  the screen lit.
+
+## Developing
+
+```bash
+npm test         # the logic, in Node
+npm run e2e      # both devices in headless Chrome, about a minute; --shots <folder> keeps pictures
+npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep or tablet
+```
+
+`CLAUDE.md` describes the files.

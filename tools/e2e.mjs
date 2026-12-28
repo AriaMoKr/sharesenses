@@ -1,0 +1,953 @@
+// Both devices in headless Chrome: a camera page and a headset page meet over a relay on this machine,
+// the camera allows the headset, and the picture and sound go through. Chrome's made-up camera stands
+// in for the tablet's, and iwer for the headset.
+//   node tools/e2e.mjs [part…] [--shots <folder>]     (npm run e2e, or npm run e2e -- pin)
+// Its parts run at the same time: devices (they meet, and what is allowed), vr (the screen), pin (the
+// menu, pinning and bare hands), swing (the timing), deep (the scene in 3D, from made-up-ar.js's tablet) and
+// tablet (starting and stopping that). Each has a Chrome of its own, since pages in one share its made-up
+// camera, and then get it in the size the first of them asked for. No more than four at once, or the
+// computer can't keep up and the pictures come late.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchChrome, Page, sleep } from 'common/tools/chrome.mjs';
+import { serve } from 'common/tools/serve.mjs';
+import { startRelay } from './relay.mjs';
+
+const args = process.argv.slice(2);
+const shotsAt = args.indexOf('--shots');
+const shots = shotsAt >= 0 ? args.splice(shotsAt, 2)[1] : null;
+if (shots) mkdirSync(shots, { recursive: true });
+
+/** A part that takes longer than this hangs: it fails, and says after which check. */
+const LIMIT_MS = 90_000;
+
+const started = Date.now();
+let failed = 0;
+let passed = 0;
+
+const [relay, server] = await Promise.all([startRelay(), serve('public')]);
+const port = /** @type {any} */ (server.address()).port;
+const SWITCHES = [
+  '--use-fake-device-for-media-stream',
+  '--use-fake-ui-for-media-stream',
+  '--mute-audio',
+  '--window-size=1280,800',
+  // Two pages on one machine meet by its own addresses, not by names a network would have to answer.
+  '--disable-features=WebRtcHideLocalIpsWithMdns',
+  '--disable-backgrounding-occluded-windows',
+  '--disable-renderer-backgrounding',
+];
+
+const iwer = readFileSync('node_modules/iwer/build/iwer.min.js', 'utf8');
+/** What makes a page's browser a headset's, and a tablet's: a Tab S7, whose ultrawide (camera 2) Chrome starts with. */
+const HEADSET = `;${iwer};if (location.protocol.startsWith('http')) { window.xr = new IWER.XRDevice(IWER.metaQuest3); window.xr.installRuntime({ forceInstall: true }); }`;
+const TABLET = `window.lens = 2;
+  Object.defineProperty(NavigatorUAData.prototype, 'getHighEntropyValues', { value: async () => ({ model: 'SM-T870' }) });
+  Object.defineProperty(MediaStreamTrack.prototype, 'label', { get() { return this.kind === 'video' ? 'camera ' + window.lens + ', facing back' : 'microphone'; } });`;
+
+/** And one whose browser has AR, in a room we know. */
+const MADE_UP_AR = readFileSync('tools/made-up-ar.js', 'utf8');
+
+const says = (id, words) => `document.getElementById('${id}').textContent.includes(${JSON.stringify(words)})`;
+
+/** What a part works with: its checks, and devices in a Chrome of its own. @param {string} part */
+async function bench(part) {
+  const chrome = await launchChrome({ args: SWITCHES });
+  const browser = await Page.connect((await (await fetch(`${chrome.endpoint}/json/version`)).json()).webSocketDebuggerUrl);
+  const problems = [];
+
+  /** @param {string} what @param {boolean} ok @param {unknown} [got] */
+  let last = 'the start';
+  function check(what, ok, got) {
+    last = what;
+    if (ok) passed++;
+    else failed++;
+    const detail = ok || got === undefined ? '' : `  (${typeof got === 'string' ? got : JSON.stringify(got)})`;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${((Date.now() - started) / 1000).toFixed(1).padStart(5)} s  ${part.padEnd(8)}${what}${detail}`);
+    return ok;
+  }
+
+  /**
+   * A device: a page in a window of its own (a tab behind another stops drawing), whose Trystero uses
+   * the relay here and no STUN server.
+   * @param {string} name
+   * @param {{ host?: string, before?: string, size?: { width: number, height: number } }} [o]  host:
+   *   localhost and 127.0.0.1 keep separate storage, so a page on the other is a device the camera
+   *   hasn't met
+   */
+  async function device(name, { host = '127.0.0.1', before = '', size } = {}) {
+    const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true, ...size });
+    const page = await Page.connect(`${chrome.endpoint.replace('http', 'ws')}/devtools/page/${targetId}`);
+    await page.send('Runtime.enable');
+    await page.send('Page.enable');
+    page.on('Runtime.exceptionThrown', ({ exceptionDetails: d }) => problems.push(`${name}: ${d.exception?.description ?? d.text}`));
+    page.on('Runtime.consoleAPICalled', ({ type, args: said }) => type === 'error' && problems.push(`${name}: ${said.map((a) => a.value ?? a.description).join(' ')}`));
+    const config = { relayConfig: { urls: [relay.url], redundancy: 1 }, rtcConfig: { iceServers: [] } };
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.telepTest = { config: ${JSON.stringify(config)} };${before}` });
+    const $ = (expression) => page.evaluate(expression);
+    return {
+      name,
+      page,
+      $,
+      text: (id) => $(`document.getElementById('${id}').textContent.trim()`),
+      /** @param {string} query */
+      open: (query) => page.goto(`http://${host}:${port}/${query}`, 300),
+      /** A real click, which the browser counts as the user's. @param {string} selector */
+      async click(selector) {
+        const at = await $(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        if (!at) throw new Error(`${name}: nothing at ${selector}`);
+        for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+      },
+      /** @param {string} id @param {string|number} value */
+      choose: (id, value) => $(`(() => { const e = document.getElementById('${id}'); e.value = ${JSON.stringify(String(value))}; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); return e.value; })()`),
+      /** Waits until `expression` is true, or `ms` have gone. @param {string} expression @param {number} [ms] */
+      async until(expression, ms = 12000) {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+          if (await $(`!!(${expression})`).catch(() => false)) return true;
+          await sleep(100);
+        }
+        return false;
+      },
+      /** Waits for so many of its frames. */
+      frames: (n = 4) => $(`new Promise((done) => { let n = ${n}; const next = () => (n-- ? requestAnimationFrame(next) : done()); next(); })`),
+      /** @param {string} shot */
+      async shoot(shot) {
+        if (!shots) return;
+        const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(shots, `${shot}.png`), Buffer.from(data, 'base64'));
+      },
+    };
+  }
+
+  /** A camera, and a headset that watches it, in VR. @param {string} room @param {{ before?: string, beforeViewer?: string, size?: { width: number, height: number } }} [o]  before: of the camera */
+  async function inVR(room, { before = '', beforeViewer = '', size } = {}) {
+    const [camera, viewer] = await Promise.all([device('camera', { before: TABLET + before, size }), device('headset', { before: `${HEADSET};${beforeViewer}`, size })]);
+    await camera.open(`?as=camera&room=${room}`);
+    await camera.until(says('camera-status', 'off'));
+    await camera.$(`document.getElementById('camera-toggle').click()`);
+    await viewer.open(`?as=viewer&room=${room}`);
+    await camera.until(`document.querySelector('#viewers button.main')`);
+    await camera.$(`document.querySelector('#viewers button.main').click()`);
+    await viewer.until(`window.telepTest?.feed?.ready && !document.getElementById('enter-vr').disabled`);
+    await viewer.$(`document.getElementById('enter-vr').click()`);
+    check('a headset watches in VR', await viewer.until(`telepTest.renderer.xr.isPresenting`), await viewer.text('viewer-status'));
+    return { camera, viewer, ...wearer(viewer) };
+  }
+
+  return { check, last: () => last, device, inVR, problems, browser, close: () => chrome.close() };
+}
+
+/**
+ * A tablet with AR, and a headset that watches it. The tablet notes what its page asks the browser for, and
+ * can be put away or refused the camera. What goes with the pictures can be held up on its way.
+ */
+const withAR = (inVR, room) =>
+  inVR(room, {
+    size: { width: 900, height: 640 },
+    before: `${MADE_UP_AR};if (location.protocol.startsWith('http')) {
+      window.away = window.refused = false;
+      window.asked = [];
+      Object.defineProperty(Document.prototype, 'visibilityState', { get: () => (away ? 'hidden' : 'visible') });
+      const getCamera = MediaDevices.prototype.getUserMedia;
+      MediaDevices.prototype.getUserMedia = function (what) {
+        asked.push(Object.keys(what).filter((k) => what[k]).join('+'));
+        return (away || refused) && what.video ? Promise.reject(new DOMException('not on the screen', 'NotAllowedError')) : getCamera.call(this, what);
+      };
+    }`,
+    beforeViewer: `window.lateBy = 0;
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (...it) { if (lateBy) setTimeout(() => post.apply(this, it), lateBy); else post.apply(this, it); };`,
+  });
+const IN_3D = 'telepTest.relief.mesh.visible && telepTest.relief.seen?.deep';
+
+/** What someone does who wears the headset. @param {Awaited<ReturnType<Awaited<ReturnType<typeof bench>>['device']>>} viewer */
+function wearer(viewer) {
+  /** @param {string} id  a button of the right controller @param {number} value */
+  const set = async (id, value) => {
+    await viewer.$(`xr.controllers.right.updateButtonValue('${id}', ${value})`);
+    await viewer.frames();
+  };
+  return {
+    set,
+    /** Presses a button and lets it go. @param {string} id */
+    async button(id) {
+      await set(id, 1);
+      await set(id, 0);
+    },
+    /** @param {number} x @param {number} y */
+    stick: (x, y) => viewer.$(`xr.controllers.right.updateAxes('thumbstick', ${x}, ${y})`),
+    /** Turns the head, and puts it somewhere: radians to the left and up, and m. @param {number} yaw @param {number} [pitch] @param {number[]} [at] */
+    async look(yaw, pitch = 0, at) {
+      await viewer.$(`(() => { const e = telepTest.camera.clone(); e.rotation.set(${pitch}, ${yaw}, 0, 'YXZ'); xr.quaternion.set(...e.quaternion.toArray()); ${at ? `xr.position.set(${at});` : ''} })()`);
+      await viewer.frames();
+    },
+    /** Holds a controller, or a hand, right of the head and lower, pointing at a place in the room. @param {string} place  an expression @param {string} [what] */
+    async pointAt(place, what = 'xr.controllers.right') {
+      await viewer.$(`(() => { const to = ${place}, held = ${what}, e = telepTest.camera.clone(); e.position.set(xr.position.x + 0.2, xr.position.y - 0.35, xr.position.z); e.up.set(0, 1, 0); e.lookAt(to.x, to.y, to.z); held.position.set(...e.position.toArray()); held.quaternion.set(...e.quaternion.toArray()); })()`);
+      await viewer.frames();
+    },
+  };
+}
+
+const parts = {
+  /** The two devices: they meet, one allows the other, what is sent, and to whom. */
+  async devices({ check, device }) {
+    const CODE = 'test-k3vd';
+    const [camera, viewer] = await Promise.all([device('camera', { before: TABLET }), device('viewer', { before: HEADSET })]);
+
+    // The first page.
+    await Promise.all([camera.open(''), viewer.open('')]);
+    check('a new code is offered', /^[a-z0-9]{4}-[a-z0-9]{4}$/.test(await viewer.$(`document.getElementById('code').value`)));
+    await viewer.shoot('1-start');
+    await viewer.choose('code', 'abc');
+    await viewer.click('button[value=viewer]');
+    check('a short code is refused', await viewer.until(says('start-error', '8 to 32')));
+    await camera.choose('code', CODE);
+    await viewer.choose('code', 'TEST K3VD');
+    await Promise.all([camera.click('button[value=camera]'), viewer.click('button[value=viewer]')]);
+    check('the camera shows its code', await camera.until(says('camera-code', CODE)));
+    check('the camera waits to be started', (await camera.text('camera-status')) === 'The camera is off.' && (await camera.$(`document.getElementById('preview').srcObject === null`)));
+    check('the headset looks for it', await viewer.until(says('viewer-status', 'Looking for a camera')));
+
+    // The camera is started, and asked.
+    await camera.click('#camera-toggle');
+    check('the camera starts', await camera.until(`document.getElementById('preview').videoWidth > 0`), await camera.text('camera-status'));
+    check('its cameras are listed', await camera.until(`document.getElementById('camera-list').options.length >= 1 && document.getElementById('camera-list').value`));
+    check('the headset asks', await camera.until(says('viewers', 'wants to watch')));
+    check('and is told to wait for Allow', await viewer.until(says('viewer-status', 'Tap Allow')));
+    await sleep(700);
+    check('nothing is sent before that', await camera.$(`Object.values([...telepTest.viewers.keys()].map((id) => telepTest.link.connection(id))).every((pc) => pc.getSenders().every((s) => !s.track))`));
+    await camera.shoot('2-asked');
+    await camera.click('#viewers button.main');
+    check('allowed, the picture arrives', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`), await viewer.text('viewer-status'));
+    check('and the sound', await viewer.until(`telepTest.speaker.srcObject?.getAudioTracks().length === 1 && !telepTest.speaker.paused && telepTest.speaker.currentTime > 0`));
+    check('picture and sound are separate streams', await viewer.$(`telepTest.feed.video.srcObject !== telepTest.speaker.srcObject && telepTest.feed.video.srcObject.getTracks().length === 1`));
+    check('in full size within 3 s', await viewer.until(`telepTest.feed.video.videoWidth === 1920 && telepTest.feed.video.videoHeight === 1080`, 3000), await viewer.$(`[telepTest.feed.video.videoWidth, telepTest.feed.video.videoHeight]`));
+    check('the numbers come', await viewer.until(`/Mbit/.test(telepTest.numbers) && /straight between/.test(telepTest.numbers)`), await viewer.$('telepTest.numbers'));
+    check('with the delay', await viewer.until(`telepTest.feed.delay !== null`), await viewer.$('telepTest.feed.delay'));
+    check('a device without AR isn’t offered 3D', await camera.$(`document.getElementById('depth').hidden && document.getElementById('depth-start').hidden`));
+    check('the camera shows its numbers', await camera.until(`/Mbit/.test(document.querySelector('#viewers pre').textContent)`));
+    console.log((await viewer.$('telepTest.numbers')).replace(/^/gm, '          headset  '));
+    console.log((await camera.$(`document.querySelector('#viewers pre').textContent`)).replace(/^/gm, '          camera   '));
+    await Promise.all([viewer.shoot('3-watching'), camera.shoot('4-sending')]);
+
+    // The screen's angles are the lens's.
+    const across = `(() => { const s = telepTest.screen; return 2 * Math.atan(s.picture.scale.x / 2 / s.distance) * 180 / Math.PI; })()`;
+    check('life-size for the camera’s own lens, the ultrawide', await viewer.until(`Math.abs(${across} - 103.7) < 0.2`, 3000), await viewer.$(across));
+    check('which the camera page knows', (await camera.$(`document.getElementById('lens-mm').value`)) === '13.6' && (await camera.$(says('lens-from', 'Known for this camera'))), await camera.text('lens-from'));
+    await camera.choose('lens-mm', 12);
+    check('a lens entered by hand is used', await viewer.until(`Math.abs(${across} - 110.5) < 0.2`, 3000), await viewer.$(across));
+    await camera.click('#lens-auto');
+    check('and given back', await viewer.until(`Math.abs(${across} - 103.7) < 0.2`, 3000), await viewer.$(across));
+    await camera.choose('lens-mm', 14);
+    await camera.$('window.lens = 0');
+    await camera.choose('picture', '1080-60');
+    check('another camera brings its own lens', await viewer.until(`Math.abs(${across} - 67.3) < 0.2`, 8000), await viewer.$(across));
+
+    // Changes while it runs.
+    await camera.choose('picture', '720');
+    check('another picture size arrives without a break', await viewer.until(`telepTest.feed.video.videoWidth === 1280 && telepTest.feed.video.videoHeight === 720`), await viewer.$(`[telepTest.feed.video.videoWidth, telepTest.feed.video.videoHeight]`));
+    const codecs = await camera.$(`[...document.getElementById('codec').options].map((o) => o.value).filter(Boolean)`);
+    for (const codec of ['H264', 'VP9'].filter((c) => codecs.includes(c))) {
+      await camera.choose('codec', codec);
+      check(`${codec} is used when chosen`, await viewer.until(`telepTest.numbers.includes(${JSON.stringify(codec)})`, 8000), await viewer.$('telepTest.numbers'));
+    }
+    await camera.click('#microphone');
+    check('the microphone turns off', await camera.until(`telepTest.sound.getAudioTracks().every((t) => !t.enabled)`));
+    await viewer.click('#talk');
+    check('the headset’s voice reaches the camera', await camera.until(`[...telepTest.viewers.values()].some((v) => v.voice?.srcObject && v.voice.currentTime > 0)`));
+    await viewer.click('#talk');
+
+    // A headset allowed once comes back by itself; one never met is asked about.
+    check('both ways of following are on until someone says no', await viewer.$(`document.getElementById('move').checked && document.getElementById('turn').checked`));
+    await viewer.$(`document.getElementById('move').click()`);
+    await viewer.open(`?as=viewer&room=${CODE}`);
+    await viewer.until(`window.telepTest?.feed`);
+    check('and that is remembered', await viewer.$(`!document.getElementById('move').checked && document.getElementById('turn').checked`));
+    await viewer.$(`document.getElementById('move').click()`);
+    check('allowed once, a reloaded headset is let in', await viewer.until(`telepTest.feed?.ready`, 15000), await viewer.text('viewer-status'));
+    // Nobody has touched the page since it loaded, so the browser keeps it silent until they do.
+    check('its sound waits for a touch', await viewer.until(`!document.getElementById('unmute').hidden && telepTest.speaker.paused`, 4000));
+    await viewer.click('#unmute');
+    check('and plays after it', await viewer.until(`document.getElementById('unmute').hidden && !telepTest.speaker.paused && telepTest.speaker.currentTime > 0`, 4000));
+    const stranger = await device('stranger', { host: 'localhost' });
+    await stranger.open(`?as=viewer&room=${CODE}`);
+    check('a stranger with the code is only asked about', await camera.until(says('viewers', 'wants to watch')) && (await stranger.until(says('viewer-status', 'Tap Allow'))));
+    await camera.$(`[...document.querySelectorAll('#viewers button')].find((b) => b.textContent === 'Turn down').click()`);
+    check('and can be turned down', await stranger.until(says('viewer-status', 'turned this device down')));
+    check('without a picture', await stranger.$(`!telepTest.feed.ready && !telepTest.screen.picture.visible`));
+    check('while the first still watches', await viewer.$(`telepTest.feed.ready && telepTest.screen.picture.visible`));
+    await stranger.page.send('Page.close');
+
+    // Sent away, the first has to ask again, and can be allowed again.
+    const tap = (words) => camera.$(`[...document.querySelectorAll('#viewers button')].find((b) => b.textContent === '${words}').click()`);
+    await tap('Stop sending');
+    check('stopped, the headset loses the picture', await viewer.until(`!telepTest.screen.picture.visible && ${says('viewer-status', 'turned this device down')}`), await viewer.text('viewer-status'));
+    check('and nothing is sent to it', await camera.until(`[...telepTest.viewers.keys()].every((id) => telepTest.link.connection(id).getSenders().every((s) => !s.track))`, 3000));
+    await tap('Allow');
+    check('allowed again at once, it comes back', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`), await viewer.text('viewer-status'));
+    await camera.$(`(() => { const tap = (words) => [...document.querySelectorAll('#viewers button')].find((b) => b.textContent === words).click(); tap('Stop sending'); tap('Allow'); tap('Stop sending'); })()`);
+    await sleep(1500);
+    check('three quick taps, ending in Stop: nothing is sent', await camera.$(`[...telepTest.viewers.keys()].every((id) => telepTest.link.connection(id).getSenders().every((s) => !s.track))`));
+    check('and the headset shows nothing', await viewer.$(`!telepTest.screen.picture.visible && ${says('viewer-status', 'turned this device down')}`), await viewer.text('viewer-status'));
+    await tap('Allow');
+    check('one more Allow, and it is back', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`), await viewer.text('viewer-status'));
+    await tap('Stop sending');
+    await viewer.open(`?as=viewer&room=${CODE}`);
+    check('sent away, a reload has to ask again', await viewer.until(says('viewer-status', 'Tap Allow')), await viewer.text('viewer-status'));
+    check('and is asked about first in the list', await camera.until(`document.querySelector('#viewers li').textContent.includes('wants to watch')`), await camera.text('viewers'));
+    await tap('Allow');
+    check('and is let in when allowed', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`), await viewer.text('viewer-status'));
+    check('silent once more', await viewer.until(`!document.getElementById('unmute').hidden && telepTest.speaker.paused`, 4000));
+    await viewer.click('#enter-vr');
+    check('until VR is entered, which is a touch too', await viewer.until(`telepTest.renderer.xr.isPresenting && !telepTest.speaker.paused && telepTest.speaker.currentTime > 0`, 4000));
+    await viewer.$(`telepTest.renderer.xr.getSession().end()`);
+
+    // Off means off.
+    await camera.click('#camera-toggle');
+    check('the camera stops', await camera.until(`document.getElementById('preview').srcObject === null && document.getElementById('camera-status').textContent === 'The camera is off.'`));
+    check('and the headset says so', await viewer.until(`!telepTest.screen.picture.visible && ${says('viewer-status', 'Looking for a camera')}`), await viewer.text('viewer-status'));
+    await camera.click('#camera-toggle');
+    // At once, as a rule. But Trystero gives its goodbye a tenth of a second to go out, and where that is
+    // lost, on a busy computer or a poor network, the other side takes some 10 s to notice.
+    check('started again, it is found again', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`, 30000), await viewer.text('viewer-status'));
+    await camera.$('window.lens = 2');
+    await camera.choose('picture', '1080');
+    check('the lens entered for the ultrawide was remembered', await camera.until(`document.getElementById('lens-mm').value === '14' && ${says('lens-from', 'As you set it')}`, 8000), await camera.$(`document.getElementById('lens-mm').value`));
+  },
+
+  /** The screen in VR: it moves with you, turns with the camera, and the controller's buttons. */
+  async vr({ check, inVR }) {
+    const { camera, viewer, button, stick, look } = await inVR('head-set1');
+    await sleep(500);
+    const where = `(() => { const g = telepTest.screen.group; return [g.position.x, g.position.y, g.position.z, g.rotation.y].map((n) => Math.round(n * 1000) / 1000); })()`;
+    const before = await viewer.$(where);
+    const head = await viewer.$(`[xr.position.x, xr.position.y, xr.position.z]`);
+    check('the screen is placed at the head', head.every((n, i) => Math.abs(n - before[i]) < 0.005), { head, before });
+    await viewer.shoot('5-vr');
+    await look(0.6, 0, [0.2, 1.5, 0.1]);
+    const at = (x, y, z, yaw) => `(() => { const w = ${where}; return [${[x, y, z, yaw]}].every((n, i) => Math.abs(n - w[i]) < 0.01); })()`;
+    check('it moves with the head, and doesn’t turn with it', await viewer.until(at(0.2, 1.5, 0.1, before[3]), 3000), await viewer.$(where));
+    await viewer.$(`document.getElementById('move').click()`);
+    await viewer.$('xr.position.set(0.9, 1.7, 0.4)');
+    await sleep(400);
+    check('told not to move, it stays', await viewer.$(at(0.2, 1.5, 0.1, before[3])), await viewer.$(where));
+    await viewer.$(`document.getElementById('move').click()`);
+    check('and comes along again when told to', await viewer.until(at(0.9, 1.7, 0.4, before[3]), 3000), await viewer.$(where));
+    await viewer.$('xr.position.set(0.2, 1.5, 0.1)');
+    await button('trigger');
+    check('the trigger brings it in front', await viewer.until(`Math.abs(telepTest.screen.group.rotation.y - 0.6) < 0.02 && Math.abs(telepTest.screen.group.position.x - 0.2) < 0.02`, 3000), await viewer.$(where));
+
+    // The camera's device is turned: held upright, then 40° to the left, then tipped to look 20° down.
+    const hold = (alpha, beta) => camera.$(`dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: ${alpha}, beta: ${beta}, gamma: 0 }))`);
+    const points = `(() => { const d = telepTest.camera.position.clone().set(0, 0, -1).applyQuaternion(telepTest.screen.group.quaternion); return [Math.atan2(-d.x, -d.z), Math.asin(d.y)].map((n) => Math.round(n * 1800 / Math.PI) / 10); })()`;
+    const pointsTo = (left, up) => `(() => { const [l, u] = ${points}; return Math.abs(l - ${left}) < 1 && Math.abs(u - ${up}) < 1; })()`;
+    const faced = 34.4; // 0.6 radians
+    await hold(100, 90);
+    await sleep(500);
+    check('lined up with the camera, the screen doesn’t jump', await viewer.$(pointsTo(faced, 0)), await viewer.$(points));
+    const words = `Math.round(telepTest.readout.mesh.parent.rotation.y * 1800 / Math.PI) / 10`;
+    await hold(110, 90);
+    check('it turns a little as the camera does, while the words stay', (await viewer.until(pointsTo(faced + 10, 0), 3000)) && Math.abs((await viewer.$(words)) - faced) < 0.1, await viewer.$(words));
+    await hold(140, 90);
+    check('and farther, and the words come after', (await viewer.until(pointsTo(faced + 40, 0), 3000)) && Math.abs((await viewer.$(words)) - faced - 20) < 0.5, await viewer.$(words));
+    await hold(140, 70);
+    check('and looks down as it does', await viewer.until(pointsTo(faced + 40, -20), 3000), await viewer.$(points));
+    await viewer.shoot('6-vr-turned');
+    await viewer.$(`document.getElementById('turn').click()`);
+    check('told not to turn, it levels and stays', await viewer.until(pointsTo(faced + 40, 0), 3000), await viewer.$(points));
+    await hold(100, 90);
+    await sleep(400);
+    check('whatever the camera does', await viewer.$(pointsTo(faced + 40, 0)), await viewer.$(points));
+    await viewer.$(`document.getElementById('turn').click()`);
+    await button('trigger');
+    check('the trigger lines them up again', await viewer.until(pointsTo(faced, 0), 3000), await viewer.$(points));
+
+    await viewer.$(`(() => { const a = -0.8; xr.quaternion.set(0, Math.sin(a / 2), 0, Math.cos(a / 2)); xr.recenter(); })()`);
+    const aligned = `(() => { const s = telepTest.screen.group.rotation.y, d = telepTest.camera.getWorldDirection(telepTest.camera.position.clone()); return Math.abs(Math.sin((Math.atan2(-d.x, -d.z) - s) / 2)); })()`;
+    await sleep(400);
+    check('the headset’s own recentring brings it along', await viewer.until(`${aligned} < 0.02`, 3000), await viewer.$(aligned));
+    await stick(0, -1);
+    check('the stick makes it larger', await viewer.until(`telepTest.screen.size > 1.2`, 3000));
+    await stick(1, 0);
+    check('and farther', await viewer.until(`telepTest.screen.distance > 4.5`, 3000));
+    await stick(0, 0);
+    await button('a-button');
+    check('A puts it back to life-size, where it was', await viewer.$(`telepTest.screen.size === 1 && telepTest.screen.distance === 4`), await viewer.$('[telepTest.screen.size, telepTest.screen.distance]'));
+    await button('squeeze');
+    check('the grip shows the numbers', await viewer.until(`telepTest.readout.mesh.visible`, 3000));
+    await viewer.shoot('7-vr-numbers');
+    await button('squeeze');
+    check('and hides them', await viewer.until(`!telepTest.readout.mesh.visible`, 3000));
+  },
+
+  /** The menu in VR, the picture pinned to a table, and bare hands. */
+  async pin({ check, inVR, browser }) {
+    // The microphone was allowed before, as the menu can't ask for it.
+    await browser.send('Browser.grantPermissions', { origin: `http://127.0.0.1:${port}`, permissions: ['audioCapture', 'videoCapture'] });
+    const { camera, viewer, set, button, stick, look, pointAt } = await inVR('pinn-ed11');
+    await sleep(500);
+    /** Where something on the menu is, a part of the way along it. */
+    const onMenu = (id, along = 0.5) => `(() => { const p = telepTest.menu.panel, e = p.get('${id}'); return p.mesh.localToWorld(p.mesh.position.clone().set(((e.x + e.w * ${along}) / p.w - 0.5) * p.width, (0.5 - (e.y + e.h / 2) / p.h) * p.height, 0)); })()`;
+    const press = async (id, along) => {
+      await pointAt(onMenu(id, along));
+      await button('trigger');
+    };
+    const label = (id) => viewer.$(`(({ label, text }) => label ?? text)(telepTest.menu.panel.get('${id}'))`);
+    const ticked = (id) => viewer.$(`document.getElementById('${id}').checked`);
+    /** Which way a place is from the head: degrees to the left and up, and how far. */
+    const from = (place) => viewer.$(`(() => { const p = ${place}, d = p.clone().set(p.x - xr.position.x, p.y - xr.position.y, p.z - xr.position.z); return [Math.atan2(-d.x, -d.z) * 180 / Math.PI, Math.asin(d.y / d.length()) * 180 / Math.PI, d.length()]; })()`);
+    const middle = `telepTest.menu.panel.mesh.getWorldPosition(telepTest.camera.position.clone())`;
+
+    await look(0.5);
+    await button('b-button');
+    const [left, up, off] = await from(middle);
+    check('B opens the menu before you', (await viewer.$('telepTest.menu.open')) && Math.abs(left - 28.6) < 1 && Math.abs(up + 11.3) < 1 && Math.abs(off - 0.816) < 0.01, [left, up, off]);
+    check('which knows the camera’s state', /^Watching /.test(await label('status')), await label('status'));
+    await pointAt(onMenu('move'));
+    await viewer.shoot('8-vr-menu');
+    await press('move');
+    check('a switch pressed there is off on the page too', (await label('move')) === 'Moves with me: off' && !(await ticked('move')), await label('move'));
+    await press('move');
+    await press('turn');
+    check('and on again, and the other one off', (await ticked('move')) && !(await ticked('turn')) && (await label('turn')) === 'Turns with camera: off', await label('turn'));
+    await press('turn');
+
+    await pointAt(onMenu('size', 0.8));
+    await set('trigger', 1);
+    const large = await viewer.$('telepTest.screen.size');
+    await pointAt(onMenu('size', 0.3));
+    const small = await viewer.$('telepTest.screen.size');
+    await set('trigger', 0);
+    await pointAt(onMenu('size', 0.6));
+    check('a slider goes with the pointer while held', Math.abs(large - 0.25 * 8 ** 0.8) < 0.02 && Math.abs(small - 0.25 * 8 ** 0.3) < 0.02, [large, small]);
+    check('and not once let go', (await viewer.$('telepTest.screen.size')) === small);
+    check('the page’s own slider agrees', await viewer.until(`document.getElementById('size').value === '${Math.round(small * 100)}'`, 2000), await viewer.$(`document.getElementById('size').value`));
+    await press('distance', 0.75);
+    check('the distance slides', Math.abs((await viewer.$('telepTest.screen.distance')) - 20 ** 0.75) < 0.2, await label('distanceSays'));
+    await press('usual');
+    check('and both go back to life-size', (await viewer.$('telepTest.screen.size === 1 && telepTest.screen.distance === 4')) && (await label('sizeSays')) === 'Size: life-size', await label('sizeSays'));
+    await press('sound');
+    check('the sound turns off', (await viewer.$('telepTest.speaker.muted')) && !(await ticked('sound')));
+    await press('sound');
+    await press('volume', 0.5);
+    check('and on, at half its volume', await viewer.$('!telepTest.speaker.muted && Math.abs(telepTest.speaker.volume - 0.5) < 0.03'), await viewer.$('telepTest.speaker.volume'));
+    await press('talk');
+    check('you can talk back', await camera.until(`[...telepTest.viewers.values()].some((v) => v.voice?.srcObject && v.voice.currentTime > 0)`, 5000), await label('talk'));
+    await press('talk');
+    await press('numbers');
+    check('the numbers show', await viewer.until('telepTest.readout.mesh.visible', 2000));
+    await press('numbers');
+
+    // It stays where it opened as you look about, and a miss does nothing.
+    const faces = await viewer.$('telepTest.screen.group.rotation.y');
+    await look(0.1);
+    check('the menu doesn’t turn with your head', Math.abs((await from(middle))[0] - 28.6) < 1, await from(middle));
+    await pointAt('({ x: 5, y: 2, z: 5 })');
+    await button('trigger');
+    check('beside it, a press does nothing', (await viewer.$('telepTest.menu.open')) && (await viewer.$('telepTest.screen.group.rotation.y')) === faces);
+    await press('front');
+    check('it puts the screen in front of you', await viewer.until('Math.abs(telepTest.screen.group.rotation.y - 0.1) < 0.02', 2000), await viewer.$('telepTest.screen.group.rotation.y'));
+    await press('close');
+    check('and closes', !(await viewer.$('telepTest.menu.open')));
+    await look(0, -0.9);
+    await button('b-button');
+    check('opened looking down, it is lower, but clear of your hands', Math.abs((await from(middle))[1] + 26.2) < 1, await from(middle));
+
+    // Pinned to a table, 45° down from the hand.
+    const spot = `telepTest.screen.group.position.toArray()`;
+    const table = '({ x: xr.position.x + 0.2, y: xr.position.y - 1.35, z: xr.position.z - 1 })';
+    await press('size', 0.5);
+    const sized = await viewer.$('telepTest.screen.size');
+    await press('pin');
+    check('to pin, the menu makes way, and says how', await viewer.$('!telepTest.menu.open && telepTest.hands.pinned && telepTest.readout.mesh.visible && /trigger/.test(telepTest.hands.hint)'), await viewer.$('telepTest.hands.hint'));
+    await pointAt(table);
+    const hangs = await viewer.$(spot);
+    check('the picture hangs on the pointer, at the height of a table', Math.abs(hangs[1] - 0.72) < 0.005, hangs);
+    await viewer.shoot('9-vr-pinning');
+    await stick(1, 0);
+    await sleep(400);
+    await stick(0, 0);
+    await viewer.frames();
+    const lower = await viewer.$(spot);
+    check('the stick moves it along the ray', lower[1] < 0.65 && Math.abs(lower[0] - hangs[0]) < 0.005, lower);
+    await button('b-button');
+    check('B is never mind: it is around you as before, and the menu is back', await viewer.$(`!telepTest.hands.pinned && telepTest.menu.open && telepTest.screen.size === ${sized} && telepTest.screen.group.position.distanceTo(xr.position) < 0.005`), await viewer.$(spot));
+    await press('pin');
+    await pointAt(table);
+    await button('trigger');
+    const pinned = await viewer.$(spot);
+    check('the trigger leaves it there', (await viewer.$('telepTest.hands.pinned && !telepTest.hands.hint')) && Math.abs(pinned[1] - 0.72) < 0.005, pinned);
+    const towardsYou = `(() => { const g = telepTest.screen.group, n = g.position.clone().set(0, 0, 1).applyQuaternion(g.quaternion); return n.dot(g.position.clone().set(xr.position.x, xr.position.y, xr.position.z).sub(g.position).normalize()); })()`;
+    check('facing you', (await viewer.$(towardsYou)) > 0.9999, await viewer.$(towardsYou));
+    await look(0, -0.8);
+    await viewer.shoot('10-vr-pinned');
+    await viewer.$('xr.position.set(xr.position.x + 0.5, xr.position.y, xr.position.z)');
+    await camera.$(`dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 150, beta: 80, gamma: 0 }))`);
+    await sleep(300);
+    check('it stays, wherever you go and the camera turns', JSON.stringify(await viewer.$(spot)) === JSON.stringify(pinned), await viewer.$(spot));
+
+    // Dragged by its upper right corner.
+    const part = (u, v) => `telepTest.screen.picture.localToWorld(telepTest.camera.position.clone().set(${u} - 0.5, ${v} - 0.5, 0))`;
+    /** How far that part is off the controller's ray, m. */
+    const offRay = (u, v) => viewer.$(`(() => { telepTest.screen.group.updateMatrixWorld(true); const c = xr.controllers.right, p = ${part(u, v)}.sub(c.position), way = p.clone().set(0, 0, -1).applyQuaternion(c.quaternion); return p.sub(way.multiplyScalar(p.dot(way))).length(); })()`);
+    await pointAt(part(0.9, 0.85));
+    await set('trigger', 1);
+    await pointAt(`(() => { const p = ${part(0.9, 0.85)}; p.x += 0.4; p.y += 0.1; return p; })()`);
+    const dragged = await viewer.$(spot);
+    check('held, it goes with the pointer', dragged[0] - pinned[0] > 0.15 && (await offRay(0.9, 0.85)) < 0.001, { dragged, off: await offRay(0.9, 0.85) });
+    check('and turns to face you', (await viewer.$(towardsYou)) > 0.9999, await viewer.$(towardsYou));
+    await stick(0, -1);
+    check('the stick makes it larger', await viewer.until('telepTest.screen.across > 0.75', 3000), await viewer.$('telepTest.screen.across'));
+    await stick(0, 0);
+    await viewer.frames();
+    check('and it is still held by the same corner', (await offRay(0.9, 0.85)) < 0.001, await offRay(0.9, 0.85));
+    await set('trigger', 0);
+    const left2 = await viewer.$(spot);
+    await pointAt('({ x: 5, y: 2, z: 5 })');
+    await button('trigger');
+    check('let go, it stays, whatever is pressed elsewhere', JSON.stringify(await viewer.$(spot)) === JSON.stringify(left2), await viewer.$(spot));
+
+    // The headset recentres: other numbers for the same place in the room.
+    await look(0.7);
+    const seen = `(() => { const { group } = telepTest.screen, h = group.clone(false); h.position.set(xr.position.x, xr.position.y, xr.position.z); h.quaternion.set(xr.quaternion.x, xr.quaternion.y, xr.quaternion.z, xr.quaternion.w); h.updateMatrixWorld(true); group.updateMatrixWorld(); return h.matrixWorld.invert().multiply(group.matrixWorld).toArray(); })()`;
+    const seenBefore = await viewer.$(seen);
+    await viewer.$('xr.recenter()');
+    await sleep(500);
+    const seenAfter = await viewer.$(seen);
+    check('recentring leaves it where it is in the room', (await viewer.$('telepTest.hands.pinned')) && seenAfter.every((n, i) => Math.abs(n - seenBefore[i]) < 0.002) && JSON.stringify(await viewer.$(spot)) !== JSON.stringify(left2), { seenBefore, seenAfter });
+
+    await button('b-button');
+    await viewer.shoot('11-vr-pinned-menu');
+    check('pinned, the menu offers what goes with that', (await label('pin')) === 'Back around me' && /^Size: \d+ cm$/.test(await label('sizeSays')) && (await viewer.$(`['move', 'turn', 'front'].every((id) => telepTest.menu.panel.get(id).disabled) && telepTest.menu.panel.get('distance').hidden`)), await label('sizeSays'));
+    await press('usual');
+    check('its usual size too', (await viewer.$('telepTest.screen.across')) === 0.6, await viewer.$('telepTest.screen.across'));
+    const around = `!telepTest.hands.pinned && telepTest.screen.group.position.distanceTo(xr.position) < 0.005 && telepTest.screen.size === ${sized}`;
+    await press('pin');
+    check('and brings it back around you, as large as it was', await viewer.$(around), await viewer.$(spot));
+    await press('pin');
+    await pointAt(table);
+    await button('trigger');
+    await button('a-button');
+    check('A brings it back as well', await viewer.$(around), await viewer.$(spot));
+
+    // Bare hands have a button in the room for the menu.
+    await look(0);
+    await viewer.$(`xr.primaryInputMode = 'hand'`);
+    check('with bare hands, a Menu button shows', await viewer.until('telepTest.menu.opener.visible', 3000));
+    const opener = 'telepTest.menu.opener.mesh.getWorldPosition(telepTest.camera.position.clone())';
+    const hand = async (id, value, side = 'right') => {
+      await viewer.$(id === 'pinch' ? `xr.hands.${side}.updatePinchValue(${value})` : `xr.hands.${side}.updateGestureButton('${id}', ${value})`);
+      await viewer.frames();
+    };
+    const pinch = async () => {
+      await hand('pinch', 1);
+      await hand('pinch', 0);
+    };
+    await pointAt(opener, 'xr.hands.right');
+    await viewer.shoot('12-vr-bare');
+    await pinch();
+    check('and a pinch on it opens the menu', await viewer.$('telepTest.menu.open && !telepTest.menu.opener.visible'));
+    await hand('menu', 1, 'left');
+    await hand('menu', 0, 'left');
+    check('the left hand’s own menu gesture closes it', !(await viewer.$('telepTest.menu.open')));
+    for (const id of ['menu', 'swipe-left', 'swipe-right']) {
+      await hand(id, 1);
+      await hand(id, 0);
+    }
+    check('the right hand’s gestures do nothing', !(await viewer.$('telepTest.menu.open')));
+    await pointAt(opener, 'xr.hands.right');
+    await pinch();
+    await pointAt(onMenu('pin'), 'xr.hands.right');
+    await pinch();
+    check('a hand is told to pinch', /pinch/.test(await viewer.$('telepTest.hands.hint')), await viewer.$('telepTest.hands.hint'));
+    await pointAt(table, 'xr.hands.right');
+    await pinch();
+    check('and pins it too', (await viewer.$('telepTest.hands.pinned && !telepTest.hands.hint')) && Math.abs((await viewer.$(spot))[1] - 0.72) < 0.005, await viewer.$(spot));
+    await look(0, -0.7);
+    await viewer.shoot('13-vr-bare-pinned');
+    check('then the Menu button is below the picture', await viewer.$(`telepTest.menu.opener.visible && telepTest.menu.opener.mesh.parent === telepTest.screen.group && telepTest.menu.opener.mesh.position.y < 0`));
+    await pointAt(opener, 'xr.hands.right');
+    await pinch();
+    check('where a pinch opens the menu', await viewer.$('telepTest.menu.open'));
+    await viewer.$(`xr.primaryInputMode = 'controller'`);
+    check('with controllers it is gone', await viewer.until('!telepTest.menu.opener.visible', 2000));
+
+    await press('leave');
+    check('VR ends from the menu, and the page is itself again', await viewer.until(`!telepTest.renderer.xr.isPresenting && document.getElementById('enter-vr').textContent === 'Enter VR' && !telepTest.menu.open && !telepTest.hands.pinned`));
+    await sleep(300);
+    await viewer.shoot('14-after-vr');
+    await viewer.click('#enter-ar');
+    check('it shows in your own room', await viewer.until(`telepTest.renderer.xr.isPresenting && telepTest.scene.background === null`), await viewer.text('viewer-note'));
+    await viewer.$(`telepTest.renderer.xr.getSession().end()`);
+    check('and leaves it', await viewer.until(`!telepTest.renderer.xr.isPresenting`));
+  },
+
+  /**
+   * The hardest thing to get right: while the camera is turned about, what it sees must stay where it
+   * is. A made-up camera swings from side to side in a room of grey patches with one white disc straight
+   * ahead, its motion sensor saying so, and hands over each frame 60 ms late, as a real one would. Then
+   * the disc's direction in the headset's room is measured with each frame.
+   */
+  async swing({ check, inVR }) {
+    const LATE = 60;
+    const tan = (Math.hypot(36, 24) * 0.8) / 2 / 13.6; // of half the angle across, for the Tab S7's ultrawide
+    const swinging = `if (location.protocol.startsWith('http')) {
+      const W = 1280, H = 720, f = W / 2 / ${tan}, R = Math.PI / 180;
+      const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = canvas.getContext('2d');
+      const pose = (ms) => [30 * Math.sin(ms / 640) , 8 * Math.sin(ms / 400)]; // left and up, degrees
+      const some = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+      const patches = Array.from({ length: 70 }, (_, i) => [(some(i, 1) - 0.5) * 3.4, (some(i, 2) - 0.5) * 1.6, 20 + some(i, 3) * 60, 'rgb(' + Array(3).fill(40 + Math.floor(some(i, 4) * 100)).join() + ')']);
+      const draw = () => {
+        const [yaw, pitch] = pose(performance.now() - ${LATE}).map((a) => a * R);
+        const see = (left, up) => { const x = -Math.sin(left - yaw) * Math.cos(up), z = -Math.cos(left - yaw) * Math.cos(up), y = Math.sin(up); return [x, y * Math.cos(pitch) + z * Math.sin(pitch), z * Math.cos(pitch) - y * Math.sin(pitch)]; };
+        const at = ([x, y, z]) => [W / 2 - (f * x) / z, H / 2 + (f * y) / z];
+        g.fillStyle = '#223'; g.fillRect(0, 0, W, H);
+        for (const [left, up, size, colour] of patches) { const p = see(left, up); if (p[2] > -0.15) continue; const [x, y] = at(p); g.fillStyle = colour; g.fillRect(x - size / 2, y - size / 2, size, size); }
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(...at(see(0, 0)), 16, 0, 7); g.fill();
+      };
+      navigator.mediaDevices.getUserMedia = async () => { draw(); setInterval(draw, 1000 / 30); return canvas.captureStream(30); };
+      setInterval(() => { const [left, up] = pose(performance.now()); dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: (left + 483) % 360, beta: 90 + up, gamma: 0 })); }, 16);
+    }`;
+    const { viewer } = await inVR('swin-ging', { before: swinging, size: { width: 480, height: 360 } });
+    check('turned about, the camera’s timing is learned', await viewer.until(`telepTest.lag !== null`, 15000));
+    await sleep(4000); // and settles
+    await viewer.$(`(() => {
+      const T = telepTest, draw = T.renderer.render.bind(T.renderer), g = Object.assign(document.createElement('canvas'), { width: 320, height: 180 }).getContext('2d', { willReadFrequently: true });
+      const where = (q, x, y) => { const d = T.camera.position.clone().set(x, y, -1).normalize().applyQuaternion(q); return [Math.atan2(-d.x, -d.z), Math.asin(d.y)].map((a) => (a * 180) / Math.PI); };
+      window.timed = []; window.untimed = [];
+      let seen = -1;
+      T.renderer.render = (...a) => {
+        draw(...a);
+        if (T.feed.frame === seen || a[1] !== T.camera) return;
+        seen = T.feed.frame;
+        g.drawImage(T.feed.video, 0, 0, 320, 180);
+        const p = g.getImageData(0, 0, 320, 180).data;
+        let n = 0, sx = 0, sy = 0;
+        for (let i = 0; i < p.length; i += 4) if (p[i] > 200) { n++; sx += (i / 4) % 320; sy += Math.floor(i / 1280); }
+        if (n < 8) return;
+        const at = [((sx / n + 0.5) / 160 - 1) * ${tan}, ((1 - (sy / n + 0.5) / 90) * ${tan} * 9) / 16];
+        const q = T.screen.group.quaternion;
+        timed.push(where(q, ...at));
+        untimed.push(where(q.clone().fromArray([...T.cameras.values()][0].turns.at(1e12)), ...at));
+      };
+    })()`);
+    await sleep(6000);
+    // How far it was off its own middle place, in degrees, left or right: 19 frames in 20, and the worst.
+    const [timed, untimed] = await viewer.$(`[timed, untimed].map((all) => { const a = all.map((r) => r[0]).sort((x, y) => x - y); const off = a.map((x) => Math.abs(x - a[a.length >> 1])).sort((x, y) => x - y); return { most: off[Math.floor(off.length * 0.95)], worst: off.at(-1), frames: off.length }; })`);
+    check('what it sees stays put meanwhile, to within a degree', timed.most < 1 && timed.frames > 100, timed);
+    check('which it wouldn’t without the timing', untimed.most > 2, untimed);
+    const shown = ({ most, worst }) => `${most.toFixed(2)}° (worst ${worst.toFixed(2)}°)`;
+    console.log(`          off by ${shown(timed)}; without the timing by ${shown(untimed)}; lag ${Math.round(await viewer.$('telepTest.lag'))} ms`);
+  },
+
+  /**
+   * In 3D: the picture, the depth and the camera's place are sent together, and each thing in the room
+   * is seen where it is, from wherever the head is and while the camera is carried about.
+   */
+  async deep({ check, inVR }) {
+    const { camera, viewer, button, stick, look } = await withAR(inVR, 'deep-room');
+    const label = (id) => viewer.$(`(({ label, text }) => label ?? text)(telepTest.menu.panel.get('${id}'))`);
+    await camera.until(`!document.getElementById('depth').hidden`);
+    await camera.click('#depth-toggle');
+    if (!check('a tablet sends in 3D', await viewer.until(IN_3D), await viewer.text('viewer-status'))) return;
+
+    /**
+     * For so many of the headset's pictures, how far each mark is seen from where it is, in degrees: from
+     * the eye, through the pixels it's drawn on. And how far the camera was off the head, m.
+     */
+    const marks = await camera.$('madeUp.MARKS');
+    const measure = (count = 40) => viewer.$(`new Promise((done) => {
+      const T = telepTest, { renderer } = T, gl = renderer.getContext(), V = T.camera.position.constructor;
+      const draw = Object.hasOwn(renderer, 'plain') ? renderer.plain : (renderer.plain = renderer.render.bind(renderer));
+      const off = ${JSON.stringify(marks)}.map(({ name, at, colour }) => ({ name, at, colour, all: [] })), away = [];
+      let n = ${count};
+      renderer.render = (scene, camera) => {
+        draw(scene, camera);
+        if (camera !== T.camera) return;
+        const eye = renderer.xr.getCamera().cameras[0], [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+        const was = gl.getParameter(gl.FRAMEBUFFER_BINDING), p = new Uint8Array(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+        const { spot, q } = T.stage.standing, turn = T.camera.quaternion.clone().fromArray(q), begins = new V(...spot);
+        const inRoom = (at) => new V(...at).applyQuaternion(turn).add(begins);
+        away.push(inRoom(T.relief.seen.at).distanceTo(new V(xr.position.x, xr.position.y, xr.position.z)));
+        for (const { at, colour, all } of off) {
+          let m = 0, x = 0, y = 0;
+          for (let i = 0; i < p.length; i += 4) if (colour.every((c, k) => (c ? p[i + k] > 165 : p[i + k] < 95))) { m++; x += (i / 4) % w; y += Math.floor(i / 4 / w); }
+          if (m < 12) continue;
+          const seen = new V(((x / m + 0.5) / w) * 2 - 1, ((y / m + 0.5) / h) * 2 - 1, 0.5).unproject(eye), from = new V().setFromMatrixPosition(eye.matrixWorld);
+          all.push((seen.sub(from).angleTo(inRoom(at).sub(from)) * 180) / Math.PI);
+        }
+        if (--n > 0) return;
+        finish();
+      };
+      const late = setTimeout(() => finish(), 6000);
+      const finish = () => {
+        clearTimeout(late);
+        renderer.render = draw;
+        const of = (all) => { const a = all.toSorted((x, y) => x - y); return { most: a[Math.floor(a.length * 0.95)], worst: a.at(-1), seen: a.length }; };
+        done({ marks: Object.fromEntries(off.map(({ name, all }) => [name, of(all)])), away: Math.max(...away) });
+      };
+    })`);
+    /** With the camera and the head at rest: how much of the scene is another colour with the next picture, in percent. */
+    const flicker = (count = 40) => viewer.$(`new Promise((done) => {
+      const T = telepTest, { renderer } = T, gl = renderer.getContext(), draw = (renderer.plain ??= renderer.render.bind(renderer));
+      const shares = [];
+      let was = null, last = null;
+      const finish = () => { clearTimeout(late); renderer.render = draw; shares.sort((a, b) => a - b); done({ usual: shares[shares.length >> 1], pictures: shares.length }); };
+      const late = setTimeout(finish, 6000);
+      renderer.render = (scene, camera) => {
+        draw(scene, camera);
+        if (camera !== T.camera || T.relief.seen === last) return;
+        last = T.relief.seen;
+        const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight], p = new Uint8Array(w * h * 4), bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+        if (was) {
+          let changed = 0, scene = 0;
+          for (let i = 0; i < p.length; i += 4) { if (p[i] + p[i + 1] + p[i + 2] > 90 || was[i] + was[i + 1] + was[i + 2] > 90) scene++; if (Math.abs(p[i] - was[i]) + Math.abs(p[i + 1] - was[i + 1]) + Math.abs(p[i + 2] - was[i + 2]) > 60) changed++; }
+          shares.push((100 * changed) / scene);
+        }
+        was = p;
+        if (shares.length >= ${count}) finish();
+      };
+    })`);
+    const shown = ({ marks: m }) => Object.entries(m).map(([name, { most, worst }]) => `${name} ${most?.toFixed(2)}° (worst ${worst?.toFixed(2)}°)`).join(', ');
+    const right = ({ marks: m }, by) => Object.values(m).every(({ most, seen }) => seen > 20 && most < by);
+
+    await button('trigger');
+    await sleep(300);
+    const ahead = await measure();
+    check('each thing is seen where it is, while the camera is carried about', right(ahead, 0.4), ahead);
+    const head = await viewer.$('[xr.position.x, xr.position.y, xr.position.z]');
+    await look(0.12, 0, [head[0] + 0.35, head[1] + 0.1, head[2] - 0.2]);
+    await sleep(200);
+    const aside = await measure();
+    check('and from a step to the side, where it looks different', right(aside, 0.6), aside);
+    await viewer.shoot('16-3d-from-the-side');
+    await viewer.$(`document.getElementById('deep').click()`);
+    await sleep(200);
+    const flat = await measure();
+    check('which it is only in 3D', Object.values(flat.marks).some(({ most }) => most > 3) && (await viewer.$('telepTest.relief.mesh.visible')), flat);
+    await viewer.shoot('17-3d-switched-off');
+    await viewer.$(`document.getElementById('deep').click()`);
+    console.log(`          off by: ${shown(ahead)}\n          from the side: ${shown(aside)}\n          and flat: ${shown(flat)}`);
+    // What spoils it on the real devices: distances that wander, depth maps that come again and again, and
+    // a network that brings the picture before what goes with it.
+    await camera.$('madeUp.rough = true');
+    await sleep(1500);
+    const rough = await measure(60);
+    check('with a depth as rough as a real one, they hardly stir', right(rough, 0.7), rough);
+    const carried = await camera.$('String(madeUp.place)');
+    await camera.$('madeUp.place = () => ({ at: [0, 0, 0], yaw: 0, pitch: -0.05 })');
+    await sleep(900);
+    const flickers = await flicker();
+    check('and with everything at rest, hardly anything flickers', flickers.usual < 1.2 && flickers.pictures > 20, flickers);
+    console.log(`          with everything at rest, ${flickers.usual?.toFixed(2)}% of the scene changes from one picture to the next`);
+    // Put down on a table, ARCore knows no distances any more.
+    await camera.$('madeUp.rough = false; madeUp.knowsDepth = true');
+    await sleep(500);
+    await camera.$('madeUp.knowsDepth = false');
+    await sleep(2600);
+    const resting = await measure(30);
+    check('at rest it keeps the depth it had', right(resting, 0.4) && (await camera.$(says('depth-says', 'sent in 3D'))), resting);
+    check('and the tablet says so', await camera.until(says('gave', 'as it was, at rest'), 2500), await camera.text('gave'));
+    await camera.$('madeUp.place = () => ({ at: [0.2, 0, 0.1], yaw: 0.1, pitch: -0.05 })');
+    await sleep(500);
+    const shifted = await measure(30);
+    check('and things stay in their place when it is moved a little without a new one', right(shifted, 0.4), shifted);
+    await camera.$('madeUp.place = () => ({ at: [0, 0, 0.9], yaw: 0, pitch: -0.05 })');
+    check('but farther off it is flat, and says so', (await viewer.until('telepTest.relief.seen && !telepTest.relief.seen.deep', 3000)) && (await camera.until(says('depth-says', 'flat just now'), 2000)), await camera.text('depth-says'));
+    console.log(`          at rest: ${shown(resting)}\n          moved a little: ${shown(shifted)}`);
+    await camera.$(`madeUp.knowsDepth = true; madeUp.place = ${carried}`);
+    await viewer.until('telepTest.relief.seen?.deep', 3000);
+    await camera.$('madeUp.rough = false; madeUp.every = 3');
+    await sleep(800);
+    const seldom = await measure(60);
+    check('nor when a new depth comes only with every third picture', right(seldom, 0.6), seldom);
+    await camera.$('madeUp.every = 1');
+    await viewer.$('lateBy = 150');
+    await sleep(600);
+    const behind = await measure(60);
+    check('nor when what goes with the pictures comes after them', right(behind, 0.6), behind);
+    check('which the numbers tell', await viewer.until(`/\\d+ pictures waited for it/.test(telepTest.numbers)`, 2500), await viewer.$('telepTest.numbers'));
+    await viewer.$('lateBy = 0');
+    console.log(`          rough: ${shown(rough)}\n          seldom: ${shown(seldom)}\n          late: ${shown(behind)}`);
+    check('the numbers tell of it', await viewer.until(`/depth 144 × 90, \\d+ a second/.test(telepTest.numbers) && /delay \\d+ ms/.test(telepTest.numbers)`, 4000), await viewer.$('telepTest.numbers'));
+    console.log((await viewer.$('telepTest.numbers')).replace(/^/gm, '          '));
+
+    // The menu, and what there is to change in there.
+    await button('b-button');
+    check('the menu has a switch for it, and no size or distance', (await label('deep')) === '3D: on' && (await label('sizeSays')).startsWith('In 3D') && (await viewer.$(`['size', 'distance', 'distanceSays'].every((id) => telepTest.menu.panel.get(id).hidden) && ['turn', 'usual'].every((id) => telepTest.menu.panel.get(id).disabled)`)), await label('sizeSays'));
+    await viewer.shoot('18-3d-menu');
+    await button('b-button');
+    const sizes = '[telepTest.screen.size, telepTest.screen.distance].join()';
+    const before = await viewer.$(sizes);
+    await stick(1, 0);
+    await sleep(200);
+    await stick(0, -1);
+    await sleep(200);
+    await stick(0, 0);
+    check('so the stick does nothing', (await viewer.$(sizes)) === before, await viewer.$(sizes));
+
+    // Someone walks off with the tablet: you're taken along, or stay where you are if you'd rather.
+    const walk = (metres) => camera.$(`(() => { const from = performance.now(); madeUp.place = (ms) => ({ at: [0, 0, -Math.min(${metres}, (ms - from) / 1000)], yaw: 0, pitch: 0 }); })()`);
+    await camera.$('madeUp.place = () => ({ at: [0, 0, 0], yaw: 0, pitch: 0 })');
+    await sleep(400);
+    await button('trigger');
+    await sleep(300);
+    await walk(1.2);
+    await sleep(700);
+    const along = await measure(90);
+    check('carried off by someone else, it takes you along', along.away > 0.1 && along.away < 0.5 && right({ marks: { it: along.marks['on the wall'] } }, 0.6), along);
+    await viewer.$(`document.getElementById('move').click()`);
+    await camera.$('madeUp.place = () => ({ at: [0, 0, 0], yaw: 0, pitch: 0 })');
+    await sleep(400);
+    await button('trigger');
+    await sleep(300);
+    await walk(1);
+    await sleep(1600);
+    const stayed = await measure(10);
+    check('or not, when told to stay', Math.abs(stayed.away - 1) < 0.05, stayed.away);
+    await viewer.$(`document.getElementById('move').click()`);
+    await camera.$('madeUp.place = (ms) => ({ at: [0.2 * Math.sin(ms / 900), 0, 0], yaw: 0, pitch: -0.1 })');
+
+    // At a spot, as a relief.
+    await viewer.$('telepTest.hands.pin()');
+    await viewer.frames();
+    await button('trigger');
+    await look(0, -0.5);
+    check('pinned, it stands there like any picture', await viewer.$('telepTest.hands.pinned && telepTest.relief.mesh.visible && telepTest.relief.mesh.position.distanceTo(telepTest.screen.group.position) < 1e-6'));
+    await viewer.shoot('19-3d-pinned');
+    await button('a-button');
+    await look(0);
+  },
+
+  /** Starting and stopping 3D on the tablet: what it says, who gets it, and how the ordinary camera comes back. */
+  async tablet({ check, inVR }) {
+    const { camera, viewer } = await withAR(inVR, 'tabl-et3d');
+    // How many depths have come, to the page itself.
+    await viewer.$(`(() => { window.came = 0; telepTest.link.depth.on(() => came++); })()`);
+
+    check('a tablet with AR is offered 3D', await camera.until(`!document.getElementById('depth').hidden`), await camera.text('depth-says'));
+    await camera.$('madeUp.knowsPlace = false');
+    await camera.click('#depth-toggle');
+    check('a tap starts it, the ordinary camera let go before', await camera.until('madeUp.session') && (await camera.$('madeUp.asked[0].cameraFree')), await camera.$('madeUp.asked'));
+    check('with the page over the picture, and depth asked for', await camera.$(`(({ mode, over, requiredFeatures, optionalFeatures }) => mode === 'immersive-ar' && over === 'camera' && requiredFeatures.includes('camera-access') && optionalFeatures.includes('depth-sensing'))(madeUp.asked[0])`));
+    check('not knowing its place, both say to move it', (await camera.until(says('depth-says', 'finds its place'), 4000)) && (await viewer.until(says('viewer-status', 'finding its place'), 4000)), await viewer.text('viewer-status'));
+    check('and the headset shows no picture', await viewer.$('!telepTest.screen.picture.visible && !telepTest.relief.mesh.visible'));
+    await camera.$('madeUp.knowsDepth = false; madeUp.knowsPlace = true');
+    if (!check('its picture arrives, its number read', await viewer.until('telepTest.relief.seen && telepTest.relief.mesh.visible', 6000), await viewer.text('viewer-status'))) return;
+    check('without depth it says so', (await camera.until(says('depth-says', 'flat just now'))) && (await viewer.until(`telepTest.readout.mesh.visible && !telepTest.relief.seen.deep`, 6000)));
+    await viewer.shoot('15-3d-flat-yet');
+    await camera.$('madeUp.knowsDepth = true');
+    check('and then it comes', (await camera.until(says('depth-says', 'sent in 3D'))) && (await viewer.until('telepTest.relief.seen.deep && !telepTest.readout.mesh.visible', 3000)));
+    await camera.$('madeUp.knowsPlace = false');
+    check('losing its place, it says so over the picture, which stands still', await viewer.until(`telepTest.relief.mesh.visible && telepTest.readout.mesh.visible && ${says('viewer-status', 'finding its place')}`, 3000), await viewer.text('viewer-status'));
+    await camera.$('madeUp.knowsPlace = true');
+    check('until it has it again', await viewer.until(`!telepTest.readout.mesh.visible && ${says('viewer-status', 'in 3D')}`, 3000), await viewer.text('viewer-status'));
+    check('its lens is AR’s own', await viewer.until(`Math.abs([...telepTest.cameras.values()][0].mm - 26) < 0.05`, 2000), await viewer.$(`[...telepTest.cameras.values()][0].mm`));
+
+    // Nothing for whom it isn't allowed, and all of it again when it is.
+    const tap = (words) => camera.$(`[...document.querySelectorAll('#viewers button')].find((b) => b.textContent === '${words}').click()`);
+    await tap('Stop sending');
+    check('stopped, it’s gone', await viewer.until(`!telepTest.relief.mesh.visible && ${says('viewer-status', 'turned this device down')}`, 5000), await viewer.text('viewer-status'));
+    await sleep(300);
+    const [came] = [await viewer.$('came'), await sleep(700)];
+    check('and no more depth comes', came > 100 && (await viewer.$('came')) === came, [came, await viewer.$('came')]);
+    await tap('Allow');
+    check('allowed again, it’s back in 3D', await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 8000), await viewer.text('viewer-status'));
+
+    // Left with the tablet's own Back, the ordinary camera returns.
+    await camera.$('madeUp.session.end()');
+    check('left on the tablet, the flat picture is back', await viewer.until(`![...telepTest.cameras.values()][0].deep && telepTest.feed.video.videoWidth === 1920 && telepTest.screen.picture.visible && telepTest.screen.picture.material.visible && !telepTest.relief.mesh.visible`, 8000), await viewer.$('telepTest.feed.video.videoWidth'));
+    check('with its own lens', await viewer.until(`[...telepTest.cameras.values()][0].mm === 13.6`, 3000), await viewer.$(`[...telepTest.cameras.values()][0].mm`));
+    check('and the tablet’s page as before', await camera.$(`document.getElementById('preview').srcObject && !document.getElementById('camera').classList.contains('deep') && document.getElementById('depth-toggle').textContent === 'Send it in 3D' && !document.getElementById('camera-list').disabled`), await camera.text('depth-toggle'));
+
+    // Another app in front ends AR, and a page that isn't on the screen gets no camera.
+    await camera.click('#depth-toggle');
+    await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 8000);
+    await camera.$(`away = true; document.dispatchEvent(new Event('visibilitychange')); madeUp.session.end()`);
+    await sleep(500);
+    check('with another app in front, 3D ends, and it says so', await camera.$(says('depth-says', 'flat again')) && (await camera.$(says('camera-status', 'pauses'))), await camera.text('camera-status'));
+    const flatAgain = `![...telepTest.cameras.values()][0].deep && telepTest.feed.video.videoWidth === 1920 && telepTest.screen.picture.visible && telepTest.screen.picture.material.visible`;
+    await camera.$(`away = false; document.dispatchEvent(new Event('visibilitychange'))`);
+    check('back on the screen, the flat picture is back too', await viewer.until(flatAgain, 8000), await camera.text('camera-status'));
+    // As it goes on a Tab S7: AR ends, the camera is refused, and only then is the page off the screen.
+    await camera.click('#depth-toggle');
+    await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 8000);
+    await camera.$('refused = true; madeUp.session.end()');
+    await camera.until(says('camera-status', 'isn’t allowed'), 4000);
+    await camera.$(`refused = false; away = true; document.dispatchEvent(new Event('visibilitychange'))`);
+    await sleep(300);
+    await camera.$(`away = false; document.dispatchEvent(new Event('visibilitychange'))`);
+    check('and when the camera was refused just before', await viewer.until(flatAgain, 8000), await camera.text('camera-status'));
+
+    // Refused, it says why, and the camera goes on.
+    await camera.$(`madeUp.refuse = 'NotAllowedError'`);
+    await camera.click('#depth-toggle');
+    check('refused, it says what to do', await camera.until(`madeUp.asked.length === 4 && ${says('depth-says', 'needs your permission')}`, 5000), await camera.text('depth-says'));
+    check('and the camera goes on', await camera.until(`document.getElementById('preview').srcObject?.getVideoTracks()[0]?.readyState === 'live'`, 3000));
+    await camera.$('madeUp.refuse = null; madeUp.measures = false');
+    await camera.click('#depth-toggle');
+    check('without depth from the browser, the picture still comes', (await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen && !telepTest.relief.seen.deep', 8000)) && (await camera.until(says('depth-says', 'stays flat'))), await camera.text('depth-says'));
+    await camera.click('#depth-toggle');
+    await viewer.until('![...telepTest.cameras.values()][0].deep && telepTest.screen.picture.material.visible && telepTest.screen.picture.visible', 8000);
+    await camera.$('madeUp.measures = true');
+    await camera.click('#depth-toggle');
+    check('started again, it’s in 3D again', await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 8000), await viewer.text('viewer-status'));
+    check('the tablet says what AR gives', await camera.until(`/^AR gives 1728 × 1080 with depth 144 × 90, \\d+ a second, [\\d.]+ ms of work each/.test(document.getElementById('gave').textContent)`, 4000), await camera.text('gave'));
+    console.log(`          ${await camera.text('gave')}`);
+    await camera.shoot('20-3d-tablet');
+    await camera.click('#camera-toggle');
+    check('and Stop camera stops it all', await camera.until(`!madeUp.session && !telepTest.deep && document.getElementById('depth').hidden && document.getElementById('camera-status').textContent === 'The camera is off.'`, 4000), await camera.text('camera-status'));
+
+    // Straight in 3D, with one tap.
+    check('then it can be started straight in 3D', await camera.$(`!document.getElementById('depth-start').hidden && document.getElementById('camera-toggle').textContent === 'Start camera'`));
+    await camera.$('asked.length = 0');
+    await camera.click('#depth-start');
+    check('one tap, and the headset has it in 3D', await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 20000), await viewer.text('viewer-status'));
+    check('with sound, and without the ordinary camera', (await camera.$('asked.join()')) === 'audio' && (await camera.$(`telepTest.sound?.getAudioTracks().length === 1 && document.getElementById('depth-start').hidden && !document.getElementById('depth').hidden && document.getElementById('camera-toggle').textContent === 'Stop camera'`)), await camera.$('asked.join()'));
+    await camera.click('#depth-toggle');
+    check('from there the flat picture comes too, its camera known', (await viewer.until(flatAgain, 8000)) && (await camera.until(`document.getElementById('camera-list').value && document.getElementById('lens-mm').value === '13.6'`, 3000)), await camera.text('camera-status'));
+    await camera.click('#camera-toggle');
+    await camera.until(`document.getElementById('camera-status').textContent === 'The camera is off.'`, 4000);
+    await camera.$(`madeUp.refuse = 'NotAllowedError'`);
+    await camera.click('#depth-start');
+    check('refused, the ordinary camera starts, and it says why', (await viewer.until(flatAgain, 20000)) && (await camera.$(says('depth-says', 'needs your permission'))), await camera.text('depth-says'));
+  },
+};
+
+const unknown = args.filter((name) => !(name in parts));
+try {
+  if (unknown.length) throw new Error(`No part is called ${unknown.join(' or ')}: there are ${Object.keys(parts).join(', ')}.`);
+  const queue = args.length ? args : ['deep', 'devices', 'tablet', 'swing', 'pin', 'vr']; // the longest first
+  const run = async (name) => {
+    const at = await bench(name);
+    /** @type {any} */
+    let late;
+    try {
+      await Promise.race([parts[name](at), new Promise((_, fail) => (late = setTimeout(() => fail(new Error(`it hangs, after "${at.last()}"`)), LIMIT_MS)))]);
+      at.check('nothing went wrong on its pages', at.problems.length === 0, at.problems.slice(0, 6));
+    } catch (err) {
+      at.check('the run', false, String(err?.stack ?? err));
+      if (at.problems.length) console.log(at.problems.slice(0, 6).join('\n'));
+    } finally {
+      clearTimeout(late);
+      await at.close();
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let name; (name = queue.shift()); ) await run(name);
+  }));
+} finally {
+  server.closeAllConnections?.();
+  server.close();
+  await relay.close();
+}
+console.log(`\n${passed} passed, ${failed} failed, in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+process.exitCode = failed ? 1 : 0;
