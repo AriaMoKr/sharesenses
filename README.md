@@ -256,9 +256,9 @@ and in the menu; the browser remembers them.
   is turned to. When they turn, your view turns with them, and you needn't move your head. If you turn round
   yourself, the trigger brings it in front of you again.
 - **Stay in front**, off until you turn it on: then it comes in front of you again by itself. It stays still while
-  you look at it, so that you can look at its edges, too. Once you look past it, it glides to where you look now,
-  also far up, as when you lean back. The trigger puts it just where you look. It needs **Locked view**, and turns
-  that on.
+  you look at it, so that you can look at its edges, too. Before you look past it, it glides to where you look now,
+  also far up, as when you lean back. For a glance at your hands or a table it doesn't come down, only when you look
+  down farther than some 35°. The trigger puts it just where you look. It needs **Locked view**, and turns that on.
 
 When the camera trembles, the locked picture gives way by up to 5° and comes back, which steadies what is in
 it. A view that turns while you don't can make you queasy. A smaller picture helps against that, and so does

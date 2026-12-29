@@ -142,7 +142,7 @@ test('locked, a trembling camera’s picture trembles, and not what is in it', (
 test('coming along, it stays while you look at it, and comes once you look past it', () => {
   const aim = createAim();
   aim.place(0);
-  const reach = [25 * DEGREE, 35 * DEGREE];
+  const reach = [25 * DEGREE, 16 * DEGREE];
   /** Looks there for so long: how far it is from the middle of what you look at then, and its fastest step. */
   const look = (facing, s) => {
     let step = 0;
@@ -160,8 +160,23 @@ test('coming along, it stays while you look at it, and comes once you look past 
   assert.ok(off < 1.5 && step < 130, `${off}°, at most ${step}° a second`);
   assert.ok(look(way(-50 - 22), 1).step < 0.1, 'and there it stays again');
   assert.ok(look(way(170), 2).off < 1.5 && look(way(-150), 2).off < 1.5, 'the short way round');
+  // Up, it comes before you look over its edge, and down with you again.
+  const up = () => (height(aim.front) * 180) / Math.PI;
+  look(way(-150), 2);
+  assert.ok(look(way(-150, 14), 2).step < 0.1 && Math.abs(up()) < 1.5);
+  assert.ok(look(way(-150, 20), 2).off < 1.5 && look(way(-150), 2).off < 1.5);
   // Leaning far back, as in bed: it comes up there, upright.
   assert.ok(look(way(-150, 70), 2).off < 1.5);
+  // Then a glance at your hands: it comes down, but only until it's level, and there it stays for more of them.
+  look(way(-150, -25), 2);
+  assert.ok(Math.abs(up()) < 2, `${up()}`);
+  assert.ok(look(way(-150, -33), 2).step < 0.1);
+  // Looking down for good, it comes, and up again with you.
+  assert.ok(look(way(-150, -50), 2).off < 1.5);
+  assert.ok(look(way(-150, -20), 2).off < 1.5);
+  // Put a little down by hand, it stays there while you look at it, or glance below.
+  aim.place(-150 * DEGREE, -15 * DEGREE);
+  assert.ok(look(way(-150, -15), 1).step < 0.1 && look(way(-150, -32), 1).step < 0.1);
   // Tipped sideways, your head doesn't tip it.
   look(way(-60, 0, 30), 2);
   assert.ok(angle(aim.front, way(-60)) < 1.5);

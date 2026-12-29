@@ -109,7 +109,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   `stage.turn` turns the scene about the camera by the same, so the shader doesn't know of it: the page learns the camera's
   place a frame or two late, but the way the scene is turned changes smoothly.
 - **To stay in front of you, it isn't tied to your head** (`come`): then you could never look at its edges. It stays while you
-  look at it (`reach()`), and else glides after you. Not while the menu is open, which hangs lower and is looked at by itself.
+  look at it (`reach()`), and else glides after you: up as soon as aside, but not down for a glance (`GLANCE`). With the wide
+  margin for looking down used both ways, you looked over its top edge at nothing. Not while the menu is open, which hangs lower and is looked at by itself.
 - **A headset's camera starts only by its wearer's own Allow, each time.** So with `one`, nobody is let in for having been
   allowed before, and the camera goes off with the last one who saw through it (`enough()`).
 - **In 3D a picture must be laid over its own depth and place**, and Chrome doesn't say which of the camera's

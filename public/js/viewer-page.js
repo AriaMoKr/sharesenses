@@ -34,9 +34,9 @@ const SENSOR_WAIT_S = 4;
 const SETTLE = 15; // frames, for the headset to say where the head is
 const SLACK = 0.35; // radians the picture may turn before the words and the small button go along
 const STILL_FLAT_S = 3; // without depth for so long, it says what to do
-/** How much of the way to its edges you can face and still be looking at the picture, and the least of that aside, and up or down: radians. */
+/** How much of the way to its edges you can face and still be looking at the picture, and the least of that: radians. */
 const AT_IT = 0.7;
-const LEAST = [0.17, 0.6];
+const LEAST = 0.17;
 /** Until it has been found, for another headset: 22 ms from the light to the page there, and that tells its poses ahead of time. */
 const PAIR_LAG_MS = 40;
 /** About how far ahead the headset says where the head will be, where it doesn't tell. */
@@ -155,7 +155,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     staged = false;
   }
   /** How far you can turn from its middle, aside, and up or down, and still be looking at it: radians. */
-  const reach = () => ['x', 'y'].map((way, i) => Math.max(LEAST[i], AT_IT * Math.atan(screen.picture.scale[way] / 2 / screen.distance)));
+  const reach = () => ['x', 'y'].map((way) => Math.max(LEAST, AT_IT * Math.atan(screen.picture.scale[way] / 2 / screen.distance)));
   /**
    * Whether the screen moves with you, is locked before you, comes along as you turn, and is in depth where the camera sends that.
    * @type {{ move: boolean, lock: boolean, stay: boolean, deep: boolean }}

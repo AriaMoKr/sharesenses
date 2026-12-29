@@ -88,6 +88,8 @@ const BACK_S = 1;
 /** How soon it is before you again once you have turned from it: within about 4.7 / COME s. And how close that is, radians. */
 const COME = 6;
 const THERE = 0.035;
+/** So far down you only glance, at your hands or a table, and it isn't to come there: radians. */
+const GLANCE = 0.6;
 
 /**
  * Which way the screen faces: level, the way it was put, or turned as the camera is. The camera's
@@ -134,14 +136,15 @@ export function createAim() {
     },
     /**
      * Comes along with you, before `hold` or `lock`. Tied to your head you could never look at its edges. So it stays
-     * where it is as long as you look at it, and once you look past it, it glides to where you look now.
+     * where it is as long as you look at it, and once you look past it, it glides to where you look now. For a glance
+     * down it doesn't: it comes back from above for that, but no lower than level.
      * @param {number[]} facing  which way you do @param {number[]} reach  how far aside, and up or down, that is still at it: radians @param {number} dt  s
      */
     come(facing, [aside, up], dt) {
-      const its = times(undo(front()), facing);
-      if (Math.abs(heading(its)) > aside || Math.abs(height(its)) > up) coming = true;
+      const looks = height(facing);
       const left = heading(facing) - put;
-      const to = [Math.atan2(Math.sin(left), Math.cos(left)), height(facing) - rise];
+      const to = [Math.atan2(Math.sin(left), Math.cos(left)), (looks < Math.min(0, rise) && looks > -GLANCE ? Math.min(0, rise) : looks) - rise];
+      if (Math.abs(heading(times(undo(front()), facing))) > aside || Math.abs(to[1]) > up) coming = true;
       if (Math.hypot(...to) < THERE) coming = false;
       speed = speed.map((v, i) => (coming ? v + (COME * COME * to[i] - 2 * COME * v) * dt : v * Math.exp(-2 * COME * dt)));
       put += speed[0] * dt;

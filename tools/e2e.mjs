@@ -713,6 +713,10 @@ const parts = {
     await hold(60, 100);
     await sleep(300);
     check('wherever the camera is turned', await viewer.$(`(() => { const [l, u] = ${points}; return Math.hypot(l - ${faced + 80.2}, u) < 7; })()`), await viewer.$(points));
+    await look(0.6 + 1.4, 0.5);
+    check('you look up, and it comes before its top edge is below you', await viewer.until(`Math.abs(${points}[1] - 28.6) < 2.5`, 2500), await viewer.$(points));
+    await look(0.6 + 1.4, -0.5);
+    check('and down again, only until it’s level for a glance at your hands', await viewer.until(`Math.abs(${points}[1]) < 2.5`, 2500), await viewer.$(points));
     await look(0.6 + 1.4, 1);
     check('leaning back, you have it above you', await viewer.until(`Math.abs(${points}[1] - 57.3) < 2.5`, 2500), await viewer.$(points));
     await look(0.6 + 1.4, 0.3);
@@ -1223,6 +1227,12 @@ const parts = {
     await viewer.$(`document.getElementById('lock').click()`);
     check('let go, the scene is level again, and looks down as the camera does', await viewer.until(`Math.abs(${front} - 14.3) < 1 && Math.abs(telepTest.stage.standing.q[0]) + Math.abs(telepTest.stage.standing.q[2]) < 1e-6`, 3000), [await viewer.$(front), await viewer.$('telepTest.stage.standing.q')]);
     await camera.$(`madeUp.place = ${about}`);
+    await viewer.$(`document.getElementById('stay').click()`);
+    await look(0, 0.35);
+    check('kept in front of you, it comes up with you before you look over it', await viewer.until(`Math.abs(${front} - 20) < 5.5`, 2500), await viewer.$(front));
+    await look(0);
+    check('and down again', await viewer.until(`${front} < 5.5`, 2500), await viewer.$(front));
+    await viewer.$(`document.getElementById('lock').click()`);
 
     // Someone walks off with the tablet: you're taken along, or stay where you are if you'd rather.
     const walk = (metres) => camera.$(`(() => { const from = performance.now(); madeUp.place = (ms) => ({ at: [0, 0, -Math.min(${metres}, (ms - from) / 1000)], yaw: 0, pitch: 0 }); })()`);
