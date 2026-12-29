@@ -13,6 +13,24 @@ devices.
 
 First tried on a Galaxy Tab S7 and a Quest 3 on 2026-12-27: see [What we've found](#what-weve-found).
 
+## Trying it
+
+The page is online, and needs nothing installed: <https://ariamokr.gitlab.io/sharesenses/>. To begin with, have both
+devices on the same Wi-Fi.
+
+1. **On the tablet**, open it in Chrome, choose **This is the camera**, then **Start camera**. It shows a code.
+2. **On the Quest**, open the same address in its browser, enter the code, and choose **This is the
+   headset**. The browser remembers the code for next time.
+3. **On the tablet**, tap **Allow**. It is asked once for each headset.
+4. **On the Quest**, choose **Enter VR**, or **Show it in my room**. [In the headset](#in-the-headset) tells what the
+   buttons do.
+
+Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
+
+A Quest 3 and a Tab S7 have run it from there, and it worked (2026-12-29). They can be in different places, too, as far
+as [their networks let them](#limits). To run it from a computer of your own instead, see
+[Running it yourself](#running-it-yourself).
+
 ## Ways to use it
 
 Green is the other place, grey is yours, and orange marks the tablet and the Quest. The waves are sound.
@@ -54,88 +72,6 @@ turn their head. And a helper far away could see just what you need a hand with.
 in a room.
 
 ![Now, both ears hear the bird alike. If it came from the picture to your right, the right ear would hear it more than the left.](docs/sound-from-the-picture.svg)
-
-## Trying it
-
-The page is online, and needs nothing installed: <https://ariamokr.gitlab.io/sharesenses/>. To begin with, have both
-devices on the same Wi-Fi.
-
-1. **On the tablet**, open it in Chrome, choose **This is the camera**, then **Start camera**. It shows a code.
-2. **On the Quest**, open the same address in its browser, enter the code, and choose **This is the
-   headset**. The browser remembers the code for next time.
-3. **On the tablet**, tap **Allow**. It is asked once for each headset.
-4. **On the Quest**, choose **Enter VR**, or **Show it in my room**. [In the headset](#in-the-headset) tells what the
-   buttons do.
-
-Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
-
-A Quest 3 and a Tab S7 have run it from there, and it worked (2026-12-29). They can be in different places, too, as far
-as [their networks let them](#limits).
-
-### How it gets online
-
-With every push to `main`, GitLab runs `.gitlab-ci.yml`, which installs, tests, and publishes `public/` on GitLab
-Pages. (GitHub would publish the page of a private repository only on a paid plan.) Two settings there matter:
-
-- **Who may open it**, in the project's **Settings → General → Visibility, project features, permissions**, under
-  **Pages**. At first that's only the project's members, who have to sign in on each device. Here it's **Everyone**, so
-  anyone with the address. The repository stays private either way, and a camera still takes the code and an **Allow**.
-- **Its address**, under **Deploy → Pages**: it has the project's name with **Use unique domain** turned off. Else
-  GitLab makes one up from the name the project began with. What a browser allows holds for all of
-  `ariamokr.gitlab.io`.
-
-### From this computer
-
-To try changes before they are pushed:
-
-```bash
-npm install
-npm start        # http://127.0.0.1:8097/
-```
-
-Browsers give a page the camera and VR only over https or from `localhost`. So each device borrows the
-PC's address with adb, over USB or Wi-Fi debugging. adb comes with Android's platform-tools, and with
-Meta Quest Developer Hub in `resources/bin`. Both devices need USB debugging on (the Quest in developer
-mode).
-
-```bash
-adb devices                                    # the serial of each device
-adb -s <tablet> reverse tcp:8097 tcp:8097
-adb -s <headset> reverse tcp:8097 tcp:8097
-```
-
-Then open `http://localhost:8097` on both, and go on as above, with both on Wi-Fi: only the page comes through adb.
-A browser keeps its permissions, and whom it allowed, by address, so each device asks once more there.
-
-### At home, over https
-
-For a device that can't use adb, such as an iPad, or to do without it:
-
-```bash
-npm run https    # https://<this computer's address>:8497/, and http://127.0.0.1:8097/ as before
-```
-
-The first time, it makes this computer's own certificate with openssl, in `~/.telep`, and it prints the
-address. The certificate is renewed by itself when it runs out or the computer's address changes.
-Devices don't know it, so each has to be told once:
-
-| | |
-|---|---|
-| Quest | Open the address in its browser, then **Advanced**, and proceed. |
-| Android | The same. Or trust it for good: open `/telep-ca.crt` at the address, then install it in Settings as a **CA certificate** (search for that). |
-| iPad, iPhone | In Safari, open `/telep-ca.crt` at the address, go past the warning and allow the download. In Settings, install it under **General → VPN & Device Management**, then turn it on under **General → About → Certificate Trust Settings**. |
-
-A device that trusts it can't be fooled about any other site: it can vouch only for `localhost`, this
-computer's name and addresses on private networks (`test/cert.test.js` tries). Take it off a device
-that no longer needs it.
-
-Anyone on the home network can open the page then, but not a camera, which still takes the code and an
-**Allow**. A browser keeps those by address, so at a new address it asks once more. If a device can't
-reach the page, the computer's firewall must let this Node in on private networks. Keeping the
-computer's address the same (a reservation in the router) saves telling devices again.
-
-An iPad has run it, and it worked (2026-12-27). A Quest 3's own cameras work this way, too, though it was only
-told to go past the warning (2026-12-29).
 
 ## More ideas
 
@@ -355,7 +291,7 @@ out. Both ways run at once, with the sound.
 
 It has not been tried with two real headsets yet. With only one, a computer can stand in for the other, and with that
 it works (a Quest 3, 2026-12-29). It sends back what it gets, so you see your own room, after the way there and back.
-On the headset, choose **Two headsets** for this too:
+On the headset, choose **Two headsets** for this too. [On the computer](#running-it-yourself), run:
 
 ```bash
 npm run partner -- <code>    # beside npm start or npm run https, with the code the headset shows
@@ -487,12 +423,80 @@ In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 
 ## Limits
 
-- One lens gives no depth: but [in 3D](#in-3d), the picture is flat, however large.
+- One lens gives no depth: except [in 3D](#in-3d), the picture is flat, however large.
 - With several cameras on one code, the headset shows the last one to start.
 - Some networks keep devices from reaching each other directly. Those need a TURN relay, which isn't
   set up.
 - The tablet's screen must stay on, with this page on it, or Chrome stops the camera. The page keeps
   the screen lit.
+
+## Running it yourself
+
+### How it gets online
+
+With every push to `main`, GitLab runs `.gitlab-ci.yml`, which installs, tests, and publishes `public/` on GitLab
+Pages. (GitHub would publish the page of a private repository only on a paid plan.) Two settings there matter:
+
+- **Who may open it**, in the project's **Settings → General → Visibility, project features, permissions**, under
+  **Pages**. At first that's only the project's members, who have to sign in on each device. Here it's **Everyone**, so
+  anyone with the address. The repository stays private either way, and a camera still takes the code and an **Allow**.
+- **Its address**, under **Deploy → Pages**: it has the project's name with **Use unique domain** turned off. Else
+  GitLab makes one up from the name the project began with. What a browser allows holds for all of
+  `ariamokr.gitlab.io`.
+
+### From this computer
+
+To try changes before they are pushed:
+
+```bash
+npm install
+npm start        # http://127.0.0.1:8097/
+```
+
+Browsers give a page the camera and VR only over https or from `localhost`. So each device borrows the
+PC's address with adb, over USB or Wi-Fi debugging. adb comes with Android's platform-tools, and with
+Meta Quest Developer Hub in `resources/bin`. Both devices need USB debugging on (the Quest in developer
+mode).
+
+```bash
+adb devices                                    # the serial of each device
+adb -s <tablet> reverse tcp:8097 tcp:8097
+adb -s <headset> reverse tcp:8097 tcp:8097
+```
+
+Then open `http://localhost:8097` on both, and go on as under [Trying it](#trying-it), with both on Wi-Fi: only the
+page comes through adb. A browser keeps its permissions, and whom it allowed, by address, so each device asks once
+more there.
+
+### At home, over https
+
+For a device that can't use adb, such as an iPad, or to do without it:
+
+```bash
+npm run https    # https://<this computer's address>:8497/, and http://127.0.0.1:8097/ as before
+```
+
+The first time, it makes this computer's own certificate with openssl, in `~/.telep`, and it prints the
+address. The certificate is renewed by itself when it runs out or the computer's address changes.
+Devices don't know it, so each has to be told once:
+
+| | |
+|---|---|
+| Quest | Open the address in its browser, then **Advanced**, and proceed. |
+| Android | The same. Or trust it for good: open `/telep-ca.crt` at the address, then install it in Settings as a **CA certificate** (search for that). |
+| iPad, iPhone | In Safari, open `/telep-ca.crt` at the address, go past the warning and allow the download. In Settings, install it under **General → VPN & Device Management**, then turn it on under **General → About → Certificate Trust Settings**. |
+
+A device that trusts it can't be fooled about any other site: it can vouch only for `localhost`, this
+computer's name and addresses on private networks (`test/cert.test.js` tries). Take it off a device
+that no longer needs it.
+
+Anyone on the home network can open the page then, but not a camera, which still takes the code and an
+**Allow**. A browser keeps those by address, so at a new address it asks once more. If a device can't
+reach the page, the computer's firewall must let this Node in on private networks. Keeping the
+computer's address the same (a reservation in the router) saves telling devices again.
+
+An iPad has run it, and it worked (2026-12-27). A Quest 3's own cameras work this way, too, though it was only
+told to go past the warning (2026-12-29).
 
 ## Developing
 
