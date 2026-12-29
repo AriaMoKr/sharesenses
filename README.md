@@ -145,8 +145,8 @@ Anyone on the home network can open the page then, but not a camera, which still
 reach the page, the computer's firewall must let this Node in on private networks. Keeping the
 computer's address the same (a reservation in the router) saves telling devices again.
 
-An iPad has run it, and it worked (2026-12-27). Not tried yet: the camera of a device that was only told to
-go past the warning.
+An iPad has run it, and it worked (2026-12-27). A Quest 3's own cameras work this way, too, though it was only
+told to go past the warning (2026-12-29).
 
 ## In the headset
 
@@ -234,7 +234,7 @@ picture goes small into the corner. What is drawn in the headset, such as the ta
 Meta's own casting shows that.
 
 The headset's camera is on only as long. It goes off when that is unticked or the tablet leaves, and with **My camera**
-in the menu. Its wearer is asked every time. It takes a Quest 3; tried only with a made-up one so far.
+in the menu. Its wearer is asked every time. It takes a Quest 3, and works with a Tab S7 (2026-12-29).
 
 ## In 3D
 
