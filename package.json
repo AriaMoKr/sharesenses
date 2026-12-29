@@ -1,5 +1,5 @@
 {
-  "name": "telep",
+  "name": "sharesenses",
   "version": "0.1.0",
   "description": "A telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a screen fixed in space, peer to peer over WebRTC.",
   "keywords": ["webxr", "threejs", "webrtc", "telepresence", "meta-quest"],

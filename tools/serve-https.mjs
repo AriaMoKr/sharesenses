@@ -39,7 +39,7 @@ if (process.argv[1]?.replaceAll('\\', '/').endsWith('tools/serve-https.mjs')) {
   const site = await start(args, { port: 8097, host: '127.0.0.1' });
   const server = secure(site, made);
   await new Promise((ok, fail) => server.once('error', fail).listen(port, () => ok(undefined)));
-  console.log(`telep: https://${address}:${port}/`);
+  console.log(`Share Senses: https://${address}:${port}/`);
   console.log(`to trust it on a device: https://${address}:${port}${AUTHORITY_PATH}`);
   if (made.madeAuthority) console.log(`a new certificate was made, in ${FOLDER}: devices that trusted an earlier one must be told again`);
 }

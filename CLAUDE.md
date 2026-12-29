@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## What this is
 
-A telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a
+Share Senses, a telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a
 screen in the direction the camera points. Or two Quest 3s see through each other, in depth (three.js 0.186, plain ES modules, no bundler or build step). `README.md` covers
 running it on the devices, using it, what the numbers mean and what has been measured. `public/` is the
 whole site. It uses AriaMoKr/layersharedsession to connect and AriaMoKr/common for its tools, as the
@@ -166,4 +166,7 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - A tab behind another gets no animation frames, so the e2e gives each device a window of its own.
 - `globalThis.telepTest` is the e2e's way in: its `config` goes to Trystero, and the pages put their
   parts on it. It's never set otherwise.
+- The project was called `telep` at first, and inside it still is: the keys in the browsers' storage, `APP_ID`, `~/.telep`
+  and `/telep-ca.crt`. Under other names, devices would forget their choices and whom they allowed, and would have to be told
+  the certificate again.
 - Client addresses stay relative (tested), so the site can live in a folder of GitHub Pages.

@@ -1,8 +1,8 @@
-# Telepresence test
+# Share Senses
 
-A tablet or phone stands where you want to be, or is carried about there, and sends its camera and
-sound. A Quest 3 shows the picture life-size in the direction the camera points, in VR or over your own
-room, and can talk back. From a tablet with Google's AR it can come [in 3D](#in-3d), and two Quests can
+See and hear from somewhere else. A tablet or phone stands where you want to be, or is carried about
+there, and sends its camera and sound. A Quest 3 shows the picture life-size in the direction the
+camera points, in VR or over your own room, and can talk back. From a tablet with Google's AR it can come [in 3D](#in-3d), and two Quests can
 [see through each other](#two-headsets). It's a test bench: it says how late the picture is, how sharp it is and
 what holds it back.
 
@@ -444,7 +444,7 @@ In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 ```bash
 npm test         # the logic, in Node
 npm run e2e      # both devices in headless Chrome, about a minute; --shots <folder> keeps pictures
-npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep or tablet
+npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep, tablet, pair, back or echo
 ```
 
 `CLAUDE.md` describes the files.
