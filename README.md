@@ -45,6 +45,41 @@ in a room.
 
 ![Now, both ears hear the bird alike. If it came from the picture to your right, the right ear would hear it more than the left.](docs/sound-from-the-picture.svg)
 
+## Planned: two phones
+
+With one camera, both eyes see the same flat picture, or a scene whose depth the tablet has worked out. Two phones
+of the same model, side by side, would give each eye a picture of its own. That is real depth, with no edges to work
+out. **None of this is built yet.** It takes the phones, a plate to hold them, and a mode in this page that shows each
+eye its own picture.
+
+**The mount.** Both stand upright on one rigid plate that stops below their cameras. A Galaxy S24 is 70.6 mm wide, so
+the lenses are some 73 mm apart. Eyes are about 63 mm apart, so things would look some 14% smaller than they are.
+
+![Two phones side by side on one plate, seen from the front, with their lenses 73 mm apart, next to a face with its eyes 63 mm apart, at the same height.](docs/two-phones-mount.svg)
+
+**Why two.** Each phone sees the scene from its own place, so what is near shifts against what is behind it. Shown one
+picture each, your eyes see that as depth, as they always do.
+
+![From above, two phones look at a cup and at a plant behind it. In the left picture the cup is right of the plant, in the right one left of it, and each picture goes to one eye.](docs/two-phones-eyes.svg)
+
+**Across the table.** The other person sits at their real distance, as if behind an open window. You talk both ways,
+as with the tablet.
+
+![Two phones stand on a table before someone who talks. You sit at your own table with the Quest on, and beyond a window frame the other table goes on, with them behind it.](docs/two-phones-window.svg)
+
+**Later: turning with your head.** A motor under the plate turns the phones the way you look. The picture stays where
+it is until they have caught up, so that looking about stays smooth.
+
+![You turn your head from a door on your left to a plant on your right, and a motor turns the two phones the same way.](docs/two-phones-head.svg)
+
+What it won't do as well:
+
+- The phones don't take their pictures at the same moment. At 30 a second they can be up to 17 ms apart, so what moves
+  quickly looks too near or too far.
+- You can't lean in to get closer to things, as you can in the tablet's 3D.
+- Upright, an ultrawide of 13 mm sees 74° across and 106° up and down, so less to the sides than
+  the tablet's flat picture.
+
 ## Trying it
 
 ```bash

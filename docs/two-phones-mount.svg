@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="332" viewBox="0 0 680 332" role="img" aria-labelledby="title about">
+<title id="title">One lens for each eye</title>
+<desc id="about">Both halves are seen from the front and at the same scale. On the left, two identical phones stand upright on one rigid plate, their lenses 73 mm apart. On the right is your face, your eyes about 63 mm apart and at the same height as the lenses.</desc>
+<style>
+text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.ts { font-weight: 400; font-size: 12px; fill: #59636e; }
+.arr { stroke: #818b98; stroke-width: 1.5; }
+.leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
+.card { fill: #fff; stroke: #d1d9e0; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #f0f6fc; }
+  .ts { fill: #9198a1; }
+  .arr, .leader { stroke: #9198a1; }
+  .card { fill: #0d1117; stroke: #3d444d; }
+}
+</style>
+<rect class="card" x=".5" y=".5" width="679" height="331" rx="8"/>
+<text x="40" y="44">There: two lenses, 73 mm apart</text>
+<text x="366" y="44">Here: your eyes, about 63 mm apart</text>
+<rect x="86" y="150" width="63.5" height="132" rx="8" fill="#D85A30" fill-opacity="0.18" stroke="#D85A30" stroke-width="2"/><circle cx="95.5" cy="160" r="5.5" fill="#D85A30"/><circle cx="95.5" cy="174" r="4.5" fill="none" stroke="#D85A30" stroke-width="1.5"/><circle cx="95.5" cy="187" r="4.5" fill="none" stroke="#D85A30" stroke-width="1.5"/><text class="ts" x="126" y="178" text-anchor="middle">right</text>
+<rect x="151.7" y="150" width="63.5" height="132" rx="8" fill="#D85A30" fill-opacity="0.18" stroke="#D85A30" stroke-width="2"/><circle cx="161.2" cy="160" r="5.5" fill="#D85A30"/><circle cx="161.2" cy="174" r="4.5" fill="none" stroke="#D85A30" stroke-width="1.5"/><circle cx="161.2" cy="187" r="4.5" fill="none" stroke="#D85A30" stroke-width="1.5"/><text class="ts" x="191.7" y="178" text-anchor="middle">left</text>
+<rect x="78" y="208" width="145" height="56" rx="5" fill="#1D9E75" fill-opacity="0.45" stroke="#1D9E75" stroke-width="2"/>
+<path d="M95.5 138H161.2M95.5 133V143M161.2 133V143" class="arr" fill="none"/><text class="ts" x="128.35" y="129" text-anchor="middle">73 mm</text>
+<text class="ts" x="150" y="302" text-anchor="middle">one rigid plate keeps both level</text>
+<path class="leader" d="M224 160H424" fill="none"/>
+<text class="ts" x="324" y="152" text-anchor="middle">the same height</text>
+<g stroke="#878787" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="431" cy="166" rx="7" ry="14" fill="#878787" stroke="none" opacity="0.5"/><ellipse cx="569" cy="166" rx="7" ry="14" fill="#878787" stroke="none" opacity="0.5"/>
+<path d="M478 250V276Q478 284 462 288H538Q522 284 522 276V250Z" fill="#878787" fill-opacity="0.3" stroke="none"/>
+<path d="M433 150Q433 64 500 64Q567 64 567 150V176Q567 214 540 242Q518 262 500 262Q482 262 460 242Q433 214 433 176Z" fill="#878787" fill-opacity="0.16" stroke-width="2"/>
+<path d="M431 152Q424 56 500 56Q576 56 569 152Q562 112 540 100Q500 112 462 100Q438 112 431 152Z" fill="#878787" stroke="none" opacity="0.6"/>
+<path d="M459.6 161Q471.6 150 483.6 161Q471.6 170 459.6 161Z" stroke-width="2"/><circle cx="471.6" cy="160" r="5" fill="#878787" stroke="none"/>
+<path d="M516.4 161Q528.4 150 540.4 161Q528.4 170 516.4 161Z" stroke-width="2"/><circle cx="528.4" cy="160" r="5" fill="#878787" stroke="none"/>
+<path d="M500 176V198Q500 203 493 203M482 226Q500 238 518 226" stroke-width="2.5"/></g>
+<path d="M471.6 138H528.4M471.6 133V143M528.4 133V143" class="arr" fill="none"/><text class="ts" x="500" y="129" text-anchor="middle">63 mm</text>
+<text class="ts" x="468" y="187" text-anchor="middle">right</text><text class="ts" x="531" y="187" text-anchor="middle">left</text>
+</svg>

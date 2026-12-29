@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="306" viewBox="0 0 680 306" role="img" aria-labelledby="title about">
+<title id="title">Each eye gets its own picture</title>
+<desc id="about">On the left, seen from above, two phones look at a cup close by and a plant farther off, each from its own place. On the right are their pictures: in the left one the cup is right of the plant, in the right one it is left of it. Each goes to one eye.</desc>
+<style>
+text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.ts { font-weight: 400; font-size: 12px; fill: #59636e; }
+.arr { stroke: #818b98; stroke-width: 1.5; }
+.leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
+.card { fill: #fff; stroke: #d1d9e0; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #f0f6fc; }
+  .ts { fill: #9198a1; }
+  .arr, .leader { stroke: #9198a1; }
+  .card { fill: #0d1117; stroke: #3d444d; }
+}
+</style>
+<rect class="card" x=".5" y=".5" width="679" height="305" rx="8"/>
+<text x="40" y="44">There: two phones, two views</text>
+<text x="366" y="44">Here: one picture for each eye</text>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M126 246L170.6 92M126 246L148 92" stroke-width="1.5"/><path d="M170 246L125.4 92M170 246L148 92" stroke-width="1.5" stroke-dasharray="4 5"/>
+<circle cx="148" cy="92" r="15" fill="#1D9E75" stroke="none"/><circle cx="148" cy="170" r="9" fill="#1D9E75" stroke="none"/><path d="M157 167Q165 166 164 171Q162 175 157 173" stroke-width="3"/></g>
+<rect x="90" y="246" width="42" height="7" rx="2" fill="#D85A30"/><rect x="134" y="246" width="42" height="7" rx="2" fill="#D85A30"/><circle cx="126" cy="245" r="4" fill="#D85A30"/><circle cx="170" cy="245" r="4" fill="#D85A30"/>
+<text class="ts" x="172" y="86">plant</text><text class="ts" x="176" y="175">cup</text>
+<text class="ts" x="308" y="90" text-anchor="middle">left picture</text><path class="arr" d="M272 104H343M337.6 100.4L343 104L337.6 107.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="ts" x="308" y="134" text-anchor="middle">right picture</text><path class="arr" d="M272 148H343M337.6 144.4L343 148L337.6 151.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="392" y="62" width="78" height="112" rx="3" stroke-width="2" fill="#1D9E75" fill-opacity="0.13"/><g opacity="0.55"><g transform="translate(431 142) scale(0.85)"><path d="M-12 -18H12L8 -4H-8Z" fill="#1D9E75" stroke-width="4"/><path d="M0 -22V-56M0 -24Q-16 -30 -20 -48M0 -24Q16 -30 20 -48" stroke-width="4"/><g fill="#1D9E75" stroke="none"><circle cx="0" cy="-61" r="9"/><circle cx="-21" cy="-52" r="7"/><circle cx="21" cy="-52" r="7"/></g></g></g><g transform="translate(442 163)"><path d="M-10 -15H10V-5Q10 -2 7 -2H-7Q-10 -2 -10 -5Z" fill="#1D9E75" stroke-width="3"/><path d="M11 -13Q19 -13 17 -7Q15 -4 11 -5" stroke-width="3"/></g>
+<rect x="530" y="62" width="78" height="112" rx="3" stroke-width="2" fill="#1D9E75" fill-opacity="0.13"/><g opacity="0.55"><g transform="translate(569 142) scale(0.85)"><path d="M-12 -18H12L8 -4H-8Z" fill="#1D9E75" stroke-width="4"/><path d="M0 -22V-56M0 -24Q-16 -30 -20 -48M0 -24Q16 -30 20 -48" stroke-width="4"/><g fill="#1D9E75" stroke="none"><circle cx="0" cy="-61" r="9"/><circle cx="-21" cy="-52" r="7"/><circle cx="21" cy="-52" r="7"/></g></g></g><g transform="translate(555 163)"><path d="M-10 -15H10V-5Q10 -2 7 -2H-7Q-10 -2 -10 -5Z" fill="#1D9E75" stroke-width="3"/><path d="M11 -13Q19 -13 17 -7Q15 -4 11 -5" stroke-width="3"/></g>
+</g>
+<text class="ts" x="431" y="192" text-anchor="middle">left eye</text><text class="ts" x="569" y="192" text-anchor="middle">right eye</text>
+<path class="arr" d="M440 200L486 230M483.4 224L486 230L479.5 230.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path class="arr" d="M560 200L514 230M520.5 230.1L514 230L516.6 224" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="500" cy="258" rx="34" ry="11" fill="#878787" opacity="0.55"/><circle cx="500" cy="252" r="14" fill="#878787"/><rect x="485" y="232" width="30" height="11" rx="4" fill="#D85A30"/>
+</svg>

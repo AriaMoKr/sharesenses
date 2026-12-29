@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="284" viewBox="0 0 680 284" role="img" aria-labelledby="title about">
+<title id="title">Later: turning with your head</title>
+<desc id="about">Both halves are seen from behind. On the right, you turn your head from a door on your left to a plant on your right. On the left, a motor under the two phones turns them the same way, so that they show you the plant.</desc>
+<style>
+text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.ts { font-weight: 400; font-size: 12px; fill: #59636e; }
+.arr { stroke: #818b98; stroke-width: 1.5; }
+.leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
+.card { fill: #fff; stroke: #d1d9e0; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #f0f6fc; }
+  .ts { fill: #9198a1; }
+  .arr, .leader { stroke: #9198a1; }
+  .card { fill: #0d1117; stroke: #3d444d; }
+}
+</style>
+<rect class="card" x=".5" y=".5" width="679" height="283" rx="8"/>
+<text x="40" y="44">There: a motor turns the phones</text>
+<text x="366" y="44">Here: you just turn your head</text>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M40 160H256" stroke-width="1.5" opacity="0.5"/>
+<path d="M147 168V206M147 206L130 246M147 206L164 246" stroke-width="4" opacity="0.45"/>
+<g opacity="0.5"><rect x="46" y="94" width="48" height="70" rx="3" stroke-width="1.5" stroke-dasharray="5 5"/><g transform="translate(70 160)"><path d="M-11 0V-46H11V0" stroke-width="4"/><circle cx="5" cy="-22" r="2" fill="#1D9E75"/></g></g>
+<rect x="206" y="94" width="48" height="70" rx="3" stroke-width="2" fill="#1D9E75" fill-opacity="0.13"/><g transform="translate(230 162) scale(0.64)"><path d="M-12 -18H12L8 -4H-8Z" fill="#1D9E75" stroke-width="4"/><path d="M0 -22V-56M0 -24Q-16 -30 -20 -48M0 -24Q16 -30 20 -48" stroke-width="4"/><g fill="#1D9E75" stroke="none"><circle cx="0" cy="-61" r="9"/><circle cx="-21" cy="-52" r="7"/><circle cx="21" cy="-52" r="7"/></g></g>
+<path d="M130 149L160 142M146 146V154" stroke-width="4"/><rect x="134" y="153" width="24" height="15" rx="3" fill="#1D9E75" stroke="none"/></g>
+<polygon points="128,113 143,110 143,143 128,146" fill="#D85A30"/><polygon points="146,109.4 161,106.4 161,139.4 146,142.4" fill="#D85A30"/>
+<path class="arr" d="M72 86Q150 52 226 84M222.4 78.6L226 84L219.6 85.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="ts" x="308" y="104" text-anchor="middle">where you look</text><path class="arr" d="M343 118H272M277.4 121.6L272 118L277.4 114.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="ts" x="308" y="148" text-anchor="middle">two pictures</text><path class="arr" d="M272 160H343M337.6 156.4L343 160L337.6 163.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path class="arr" d="M272 169H343M337.6 165.4L343 169L337.6 172.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#878787" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M360 216H640" stroke-width="1.5" opacity="0.5"/>
+<path d="M564 214V194Q564 186 572 186H620Q628 186 628 194V214M564 203H628" stroke-width="4" opacity="0.45"/>
+<circle cx="496" cy="114" r="13" fill="#878787" stroke="none"/><path d="M496 148V178" stroke-width="34"/><path d="M488 191V241M504 191V241" stroke-width="13"/><path d="M511 146L517 172L514 192M481 146L475 172L478 192" stroke-width="9"/></g>
+<path d="M484 112H504" stroke="#D85A30" stroke-width="4" fill="none"/><rect x="501" y="106" width="11" height="15" rx="4" fill="#D85A30"/>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g opacity="0.45"><rect x="376" y="92" width="52" height="76" rx="3" stroke-width="1.5" stroke-dasharray="5 5"/><g transform="translate(402 164) scale(1.05)"><path d="M-11 0V-46H11V0" stroke-width="4"/><circle cx="5" cy="-22" r="2" fill="#1D9E75"/></g></g>
+<rect x="570" y="92" width="52" height="76" rx="3" stroke-width="2" fill="#1D9E75" fill-opacity="0.13"/><g opacity="0.75"><g transform="translate(596 166) scale(0.7)"><path d="M-12 -18H12L8 -4H-8Z" fill="#1D9E75" stroke-width="4"/><path d="M0 -22V-56M0 -24Q-16 -30 -20 -48M0 -24Q16 -30 20 -48" stroke-width="4"/><g fill="#1D9E75" stroke="none"><circle cx="0" cy="-61" r="9"/><circle cx="-21" cy="-52" r="7"/><circle cx="21" cy="-52" r="7"/></g></g></g></g>
+<path class="arr" d="M402 84Q498 50 592 82M588 76.9L592 82L585.7 83.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
