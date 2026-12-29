@@ -30,7 +30,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   room, which gives the one already joined, to send streams. The layer has no video of its own.
   `APP_ID` is this site's own, so a code shared with the Hallway's sites can't lead to a camera.
   `QuickConnection` goes in as Trystero's `rtcPolyfill` option, for `sdp.js`'s starting rate.
-- `camera-page.js`: the camera, the microphone, who may watch, and each sender's rate and codec.
+- `camera-page.js`: the camera, the microphone, who may watch, what goes to whom, and each sender's rate and codec.
+- `ways.js`, pure: what each side wants of the other's picture and sound, and how the pages say what goes each way.
 - In 3D, on the tablet: `depth-camera.js` (Chrome's AR session: the picture as a video track, and with each
   one the depth and the camera's place). `depth.js`, pure: the depth as a grid, its edges sharpened, and packed.
   `steady.js`, pure: evens out what the depth wavers by. `strip.js`: the number written into each picture, and
@@ -65,9 +66,11 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - `tools/cert.mjs` makes this computer's certificates in `~/.telep`, never in the project: an authority
   limited by name constraints, and the server's, renewed when the address changes or it nears its end.
   Its tests need openssl, and are skipped without it.
-- Messages on the layer's `watch` channel: a viewer sends `{ key, eyes }` (`eyes`: it has a camera to see through), and
+- Messages on the layer's `watch` channel: a viewer sends `{ key, eyes, picture, sound }` (`eyes`: it has a camera to see
+  through; `picture`, `sound`: false for what it doesn't want, sent again when that changes), and
   `{ key, done }` when it has seen enough; so does a tablet to a headset. A camera answers
-  `{ state: 'asking'|'allowed'|'refused', mm, front, on, deep, placed, pair, points }` (`deep`: it sends in 3D;
+  `{ state: 'asking'|'allowed'|'refused', mm, front, on, sound, deep, placed, pair, points }` (`on`, `sound`: its camera is
+  on, its microphone is; `deep`: it sends in 3D;
   `placed`: AR knows where the tablet is; `pair`: the picture is one for each eye, side by side; `points`: false while a
   headset doesn't know which way it looks, as out of VR). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
   bytes for each reading of the motion sensor: the camera's time and a quaternion. On the `depth` channel, one
@@ -82,7 +85,7 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 ## Worth knowing
 
 - **Nothing may be sent before Allow, or after it's taken back.** In camera-page.js only `send()`
-  sends streams, for viewers whose state is `allowed`; `tellTurn` and `tellDepth` go to `watching()`. Sending takes a moment, so `send()` looks again afterwards
+  sends streams, for viewers whose state is `allowed`; `tellTurn` and `tellDepth` go to `seeing()`, those of them that want the picture. Sending takes a moment, so `send()` looks again afterwards
   (`v.sent` is another array once the device was sent away). The e2e checks both, also for two quick
   taps. Turning a device down also forgets that it was allowed.
 - **A Quest's browser gives a page the avatar's camera**, unless it asks for `facingMode: { exact: 'environment' }` and
@@ -111,6 +114,15 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - **To stay in front of you, it isn't tied to your head** (`come`): then you could never look at its edges. It stays while you
   look at it (`reach()`), and else glides after you: up as soon as aside, but not down for a glance (`GLANCE`). With the wide
   margin for looking down used both ways, you looked over its top edge at nothing. Not while the menu is open, which hangs lower and is looked at by itself.
+- **What someone doesn't want, or what is off here, is held back and not taken back** (`flow`): the sender's `active` is
+  false, so nothing is coded or sent, and it's back within 0.2 s. Taking the stream back would have to be agreed on each
+  time, and adds lines to the SDP that stay. A track that is only disabled goes on sending silence. Its turns and depths go
+  to `seeing()` only.
+- With two headsets, the cameras and the voice are on or off each by itself. The ticks `my-picture` and `my-voice` say
+  what is to be sent, and `link` is set once something was started. In VR, `press()` starts the one alone, whatever was
+  ticked. The other side drops the last picture when the cameras go off, or it would hang there while they talk on.
+- From VR to one's own room there's no way but leaving, as WebXR has a session for each. So with the picture off, the
+  page offers only the room.
 - **A headset's camera starts only by its wearer's own Allow, each time.** So with `one`, nobody is let in for having been
   allowed before, and the camera goes off with the last one who saw through it (`enough()`).
 - **In 3D a picture must be laid over its own depth and place**, and Chrome doesn't say which of the camera's

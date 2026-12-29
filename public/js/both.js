@@ -15,7 +15,7 @@ function openBoth(code, pairs) {
 
 /** One of two headsets that see through each other. @param {string} code */
 export function open(code) {
-  document.getElementById('viewer-title').textContent = 'What you see';
+  document.getElementById('viewer-title').textContent = 'What you get';
   document.getElementById('camera-code-for').textContent = 'Code for the other headset';
   openBoth(code, true);
 }

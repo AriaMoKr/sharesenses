@@ -35,6 +35,8 @@
   <div class="panel">
     <header><h1 id="camera-title">Camera</h1><a class="back one-way" href="./">Change device or code</a></header>
     <p class="two-way"><span id="camera-code-for">Code for the headset</span> <strong id="camera-code" class="code"></strong></p>
+    <label class="tick two-only"><input id="my-picture" type="checkbox" checked> Let them see what I see</label>
+    <label class="tick two-only"><input id="my-voice" type="checkbox" checked> Let them hear me</label>
     <div class="row">
       <button type="button" id="camera-toggle" class="main">Start camera</button>
       <button type="button" id="depth-start" hidden>Start in 3D</button>
@@ -63,7 +65,7 @@
       </div>
       <p id="lens-from" class="muted"></p>
     </div>
-    <label class="tick two-way"><input id="microphone" type="checkbox" checked> Send sound from this microphone</label>
+    <label class="tick one-way"><input id="microphone" type="checkbox" checked> Send sound from this microphone</label>
     <label class="tick one-way"><input id="hear" type="checkbox" checked> Play the headset’s voice</label>
 
     <details>
@@ -91,12 +93,16 @@
       <button type="button" id="enter-ar" disabled>Show it in my room</button>
     </div>
     <p id="viewer-note" class="bad" role="alert"></p>
+    <label class="tick two-only"><input id="their-picture" type="checkbox" checked> See what they see</label>
+    <label class="tick two-only"><input id="their-voice" type="checkbox" checked> Hear them</label>
+    <p class="muted two-only">What you turn off isn’t even sent to you, which saves data.</p>
     <pre id="viewer-numbers"></pre>
     <p class="muted">In VR, B or Y opens a menu with these settings; with bare hands, the small Menu button below the picture does. The trigger or a pinch puts the screen in front of you. A thumbstick changes its size (up, down) and distance (left, right), A or X puts both back, and the grip shows the numbers.</p>
     <p class="muted">“Pin to a spot” in that menu stands the picture where you point, such as above a tablet on a table, and there it stays as you walk about. Point at it and hold the trigger to drag it. A or X brings it back around you.</p>
 
     <button type="button" id="unmute" class="main" hidden>Turn on the sound</button>
-    <label class="tick"><input id="sound" type="checkbox" checked> Sound</label>
+    <label class="tick one-way"><input id="show" type="checkbox" checked> Picture</label>
+    <label class="tick one-way"><input id="sound" type="checkbox" checked> Sound</label>
     <label for="volume">Volume</label>
     <input id="volume" type="range" min="0" max="100" value="100">
     <label class="tick one-way"><input id="talk" type="checkbox"> Talk back through this microphone</label>

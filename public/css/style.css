@@ -190,7 +190,8 @@ form {
 /* A headset that has both sides: what you see on the left, what you send on the right */
 .both #camera .one-way,
 .pairs .one-way,
-.both:not(.pairs) .two-way {
+.both:not(.pairs) .two-way,
+body:not(.pairs) .two-only {
   display: none !important;
 }
 

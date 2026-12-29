@@ -87,6 +87,25 @@ export function createMeter(direction) {
   };
 }
 
+/**
+ * A meter for all that goes over a connection each way, whatever it is: pictures, sound, and the messages beside them.
+ * Give it each getStats() report's values, about once a second.
+ */
+export function createTraffic() {
+  /** @type {any} */
+  let before = null;
+  return (/** @type {Iterable<any>} */ reports) => {
+    const byId = new Map();
+    for (const r of reports) byId.set(r.id, r);
+    const now = [...byId.values()].find((r) => r.type === 'transport') ?? null;
+    const seconds = now && before ? (now.timestamp - before.timestamp) / 1000 : 0;
+    const rate = (/** @type {string} */ key) => per(grew(now, before, key), seconds, 8 / 1e6);
+    const read = { inMbps: rate('bytesReceived'), outMbps: rate('bytesSent'), ...pathOf(byId) };
+    before = now;
+    return read;
+  };
+}
+
 /** The middle one of the last `size` values: steady when one frame is late. @param {number} [size] */
 export function createMedian(size = 61) {
   /** @type {number[]} */
@@ -145,12 +164,19 @@ export function describePicture(n) {
   );
 }
 
-/** 'network 6 ms there and back · straight between the devices' @param {Numbers} n */
+/** 'network 6 ms there and back · straight between the devices' @param {{ tripMs: number|null, relayed: boolean|null }} n */
 export function describePath(n) {
   return some(
     n.tripMs !== null && `network ${n.tripMs < 1 ? 'under 1 ms' : ms(n.tripMs)} there and back`,
     n.relayed !== null && (n.relayed ? 'through a relay' : 'straight between the devices'),
   );
+}
+
+/** 'all data: 11.3 Mbit/s in, 0.04 out' @param {{ inMbps: number|null, outMbps: number|null }} n */
+export function describeTraffic({ inMbps, outMbps }) {
+  if (inMbps === null || outMbps === null) return '';
+  const said = (/** @type {number} */ n) => n.toFixed(n < 0.95 ? 2 : 1);
+  return `all data: ${said(inMbps)} Mbit/s in, ${said(outMbps)} out`;
 }
 
 /** The headset's lines. @param {Numbers|null} n @param {number|null} delay camera to headset, ms */

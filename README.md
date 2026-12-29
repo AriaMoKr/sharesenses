@@ -83,8 +83,8 @@ to your bed table, the board stands there as a small model, and you say your mov
 
 ![A friend sits at a chessboard, and the tablet looks at it from across the table. You lie in a hospital bed with the Quest on. The board stands on your bed table as a small model, and you say "Knight to f3".](docs/chess.svg)
 
-**Planting together.** You say where it goes, and a friend kneels and plants it. They wear the headset with their
-garden in view (**Show it in my room**), and your tablet shows
+**Planting together.** You say where it goes, and a friend kneels and plants it. They wear the headset with only their
+garden in view (**Picture** off, then **Show my own room**), and your tablet shows
 [what the headset sees](#what-the-headset-sees-on-the-tablet).
 
 ![You sit in a wheelchair with a tablet, see on it a friend's flower bed as they do, and say where the next plant goes. The friend kneels there with a Quest on, and plants it.](docs/planting.svg)
@@ -159,8 +159,9 @@ the picture itself is, so that stays smooth.
 ### The menu
 
 It has the settings of the headset's page: whether the screen moves with you, is locked or stays in
-front of you, its size and distance, the sound, talking back, and the numbers. Point and pull the trigger, or pinch;
-hold on to slide. The page and the menu always agree, and the browser remembers the same choices.
+front of you, its size and distance, the picture and the sound, talking back, and the numbers. Point and pull the
+trigger, or pinch; hold on to slide. The page and the menu always agree, and the browser remembers how you want the
+picture to follow you.
 
 **Talk back** works there once the microphone has been allowed on the page, as the browser can't well
 ask for it in VR.
@@ -227,6 +228,9 @@ Meta's own casting shows that.
 The headset's camera is on only as long. It goes off when that is unticked or the tablet leaves, and with **My camera**
 in the menu. Its wearer is asked every time. It takes a Quest 3, and works with a Tab S7 (2026-12-29).
 
+Whoever wears the headset may not need the tablet's picture then. With **Picture** off, in the menu or on the page, the
+tablet doesn't send it, and they see only their own room.
+
 ## In 3D
 
 Android's AR (ARCore) knows with each picture where the tablet is, which way it points and how far things
@@ -272,8 +276,8 @@ as eyes, and shows you what the other's see, one for each eye. So things have de
 out. Both ways run at once, with the sound.
 
 1. **On both**, open the page, enter the same code, and choose **Two headsets**.
-2. **On both**, tap **Start my cameras**, and allow them. The browser may give the page only your avatar. It says so
-   then: tap the lock to the left of the address, allow **Headset cameras**, and start them again.
+2. **On both**, tap **Start my cameras and microphone**, and allow them. The browser may give the page only your avatar.
+   It says so then: tap the lock to the left of the address, allow **Headset cameras**, and start them again.
 3. **On both**, tap **Allow** for the other one. That's asked once for each headset; in VR it's asked there.
 4. **On both**, choose **Enter VR**, or **Show it in my room**. The trigger or a pinch puts the picture before you.
 
@@ -285,7 +289,6 @@ out. Both ways run at once, with the sound.
   **3D: off** in the menu gives both eyes the same picture.
 - With one head tipped sideways against the other by more than 20°, one eye's picture would be higher than the
   other's, and you'd see double. Both eyes get the same one then.
-- **My cameras** and **My voice** in the menu turn off what you send, and on again.
 - A tablet, a phone or a computer can look on, with the same code, as **This is the headset**. It gets the left eye's
   picture.
 
@@ -296,6 +299,32 @@ On the headset, choose **Two headsets** for this too. [On the computer](#running
 ```bash
 npm run partner -- <code>    # beside npm start or npm run https, with the code the headset shows
 ```
+
+### What goes each way
+
+Each of you has a picture and a voice to send. Any of the four can be turned off by itself, by you or by the other one,
+at any time, and the browser remembers how you left them.
+
+| | On the page | In the menu |
+|---|---|---|
+| You see what they see | **See what they see** | **Their picture** |
+| You hear them | **Hear them** | **Their voice** |
+| They see what you see | **Let them see what I see** | **My cameras** |
+| They hear you | **Let them hear me** | **My voice** |
+
+What is off isn't sent at all, not even silence, so it takes no data. A picture takes some 11 Mbit/s and a voice 0.04, so
+turning off one of the two pictures halves the data. Turned on again, it's back within a fraction of a second. The
+numbers tell how much goes in and out.
+
+So two headsets can be used in other ways, too:
+
+- **One shows, the other watches.** Whoever shows a place turns **Their picture** off, and has only their own room
+  before them. Whoever watches turns **My cameras** off. You still hear each other.
+- **Talking, with a look now and then.** Both leave the pictures off until there is something to see.
+- **Side by side in one room**, turn the voices off, or you hear each other twice.
+
+With their picture off, the page has one button to go on with: **Show my own room**. In VR there is no room to see, only
+the dark.
 
 ## Life-size
 
@@ -329,6 +358,7 @@ more than one back camera, try each.
 | held back by | What keeps the camera from sending more: its own speed, or the network. |
 | froze | How often the picture has stopped for a moment. |
 | depth | In 3D: how fine the distances are, how often they come, and how much each map takes; and how many pictures were there before it, and had to wait. The delay is then from AR on the tablet handing over a picture to the headset drawing it, as its number tells. Here too, the camera and the headset's display add their own time. |
+| all data | Everything that goes between the two devices, in and out: pictures, sound, and what belongs to them. |
 | drawing | How often the headset draws, 72 to 120 times a second, and how often it was late with it. If that is more than now and then, the headset is what can't keep up. |
 | straight, or through a relay | Whether the devices reach each other directly. |
 
@@ -417,6 +447,9 @@ In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 - **Two headsets:** both made up, one of them in a room that is known exactly. A post 80 cm from its wearer was
   within 0.1° of where it is, for each eye of the other. While its wearer looked about, the post stayed within 0.2° of
   its place as a rule, and within 0.5 to 0.9° 95% of the time.
+- **What is turned off takes no data.** Of 7 to 10 Mbit/s one way, 0.04 were left without the picture, and 0.002 without
+  the voice, too. A microphone that is only muted goes on sending 0.01. The picture was back 0.2 to 0.35 s after it was
+  turned on at the other end.
 - **The delay figure**, checked against the time drawn into the picture itself: with an easy scene,
   true 56 ms, shown 47 to 49; with a busy one, true 251 to 264 ms, shown 258 to 275. One reading, as
   the delay jumped, was 57 ms too low.
@@ -503,7 +536,7 @@ told to go past the warning (2026-12-29).
 ```bash
 npm test         # the logic, in Node
 npm run e2e      # both devices in headless Chrome, about a minute; --shots <folder> keeps pictures
-npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep, tablet, pair, back or echo
+npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep, tablet, pair, ways, back or echo
 ```
 
 `CLAUDE.md` describes the files.

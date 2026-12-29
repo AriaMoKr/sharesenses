@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPace } from '../public/js/numbers.js';
-import { createMedian, createMeter, describeReceiving, describeSending } from '../public/js/numbers.js';
+import { createMedian, createMeter, createPace, createTraffic, describePath, describeReceiving, describeSending, describeTraffic } from '../public/js/numbers.js';
 
 const path = (type = 'host') => [
   { id: 'T', type: 'transport', selectedCandidatePairId: 'P' },
@@ -58,6 +57,21 @@ test('a new stream after an old one: the busy one is read, without a jump in its
   const n = read([inbound(2000, { bytesReceived: 9e9, framesPerSecond: 0 }), inbound(2000, { id: 'I2', bytesReceived: 1000 })]);
   assert.equal(n.mbps, null);
   assert.equal(n.fps, 30);
+});
+
+test('all that goes over a connection, each way, with or without a picture', () => {
+  const read = createTraffic();
+  const at = (t, bytesReceived, bytesSent) => path().map((r) => (r.type === 'transport' ? { ...r, timestamp: t, bytesReceived, bytesSent } : r));
+  const first = read(at(1000, 5000, 9000));
+  assert.equal(describeTraffic(first), '');
+  assert.equal(describePath(first), 'network 6 ms there and back · straight between the devices');
+  const n = read(at(3000, 5000 + 2_825_000, 9000 + 10_000));
+  assert.ok(Math.abs(n.inMbps - 11.3) < 1e-9);
+  assert.equal(describeTraffic(n), 'all data: 11.3 Mbit/s in, 0.04 out');
+  assert.equal(describeTraffic(read(at(4000, 5000 + 2_825_000, 9000 + 10_000))), 'all data: 0.00 Mbit/s in, 0.00 out');
+  // Another connection counts from its own start.
+  assert.equal(describeTraffic(read(at(5000, 100, 100))), '');
+  assert.equal(describeTraffic(read([])), '');
 });
 
 test('nothing yet', () => {

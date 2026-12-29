@@ -4,7 +4,8 @@
 // whatever the camera is turned to. It never turns with your head, but it can come after you. From a camera that
 // sends it in 3D, the scene stands around you instead, at its real size (relief.js, stage.js). From another
 // headset the picture holds one for each eye, and hangs where its wearer looks; this one may be a camera for
-// that one at the same time (both.js).
+// that one at the same time (both.js). The picture and the sound can each be turned off here: then the camera is told,
+// and doesn't send them (ways.js).
 import * as THREE from 'three';
 import { viewerKey } from './allowed.js';
 import { VOICE } from './cameras.js';
@@ -14,8 +15,8 @@ import { createGlance, SAMPLES } from './glance.js';
 import { createHands } from './hands.js';
 import { createLabel } from './label.js';
 import { connect, showLog, store } from './link.js';
-import { createMenu } from './menu.js';
-import { createMeter, createPace, describeReceiving } from './numbers.js';
+import { createMenu, OWN_ROOM } from './menu.js';
+import { createMeter, createPace, createTraffic, describePath, describeReceiving, describeTraffic } from './numbers.js';
 import { DEFAULT_MM, readLens, screenSize, viewAngles } from './optics.js';
 import { createTilt } from './pair.js';
 import { fromSlider, jumped, toSlider, WIDTH } from './pin.js';
@@ -25,6 +26,7 @@ import { createStage } from './stage.js';
 import { SHARE } from './strip.js';
 import { createTiming, slide, USUAL_LAG_MS } from './timing.js';
 import { createAim, createTurns, heading, height, level, readTurn, times, undo } from './turns.js';
+import { hearingSays, KINDS, withoutPicture } from './ways.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const EYES = 1.6; // m, on this page
@@ -34,6 +36,7 @@ const SENSOR_WAIT_S = 4;
 const SETTLE = 15; // frames, for the headset to say where the head is
 const SLACK = 0.35; // radians the picture may turn before the words and the small button go along
 const STILL_FLAT_S = 3; // without depth for so long, it says what to do
+const TOLD_S = 6; // so long the words stand in your own room that the other one's cameras are off
 /** How much of the way to its edges you can face and still be looking at the picture, and the least of that: radians. */
 const AT_IT = 0.7;
 const LEAST = 0.17;
@@ -50,6 +53,7 @@ const DARK = new THREE.Color('#0b0d12');
  * @property {string} name
  * @property {''|'asking'|'allowed'|'refused'} state  '' until it answers
  * @property {boolean} on
+ * @property {boolean} sounds  its microphone is on
  * @property {number} mm  its lens
  * @property {boolean} front  whether it's the one on the screen's side
  * @property {boolean} deep  whether it sends in 3D
@@ -70,6 +74,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   const key = viewerKey(store('localStorage'));
   const meter = createMeter('receiving');
   const pace = createPace();
+  let traffic = createTraffic();
   /** @type {Map<string, Camera>} */
   const cameras = new Map();
   /** The one shown: the last whose picture came. @type {Camera|null} */
@@ -110,7 +115,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   let staged = false;
   let flatFor = 0; // s
   const words = createLabel({ width: 1.5, lines: 2 }); // where the picture will be, until it comes
-  const readout = createLabel({ width: 0.9, lines: 4, size: 40 }); // the numbers
+  const readout = createLabel({ width: 0.9, lines: 5, size: 40 }); // the numbers
   let showNumbers = false;
 
   const fit = () => {
@@ -122,6 +127,37 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   };
   addEventListener('resize', () => renderer.xr.isPresenting || fit());
   fit();
+
+  // --- what is wanted of the other one
+
+  /** With two headsets, the browser remembers it: that is how someone wants to use them. */
+  const ticks = mine?.pairs ? { picture: $('their-picture'), sound: $('their-voice') } : { picture: $('show'), sound: $('sound') };
+  const wants = {
+    get picture() {
+      return ticks.picture.checked;
+    },
+    get sound() {
+      return ticks.sound.checked;
+    },
+  };
+  for (const kind of KINDS) {
+    const tick = ticks[kind];
+    if (mine?.pairs) tick.checked = choice(store('localStorage'), tick.id, true);
+    tick.onchange = () => {
+      if (mine?.pairs) keepChoice(store('localStorage'), tick.id, tick.checked);
+      cameras.forEach(ask); // who sends it holds it back, or goes on
+      if (kind === 'picture') {
+        for (const c of cameras.values()) c.turns = createTurns(); // nor does it say meanwhile which way it points
+        changeKind();
+        feed.play(toShow());
+        drawWays();
+      }
+      playSound();
+      draw();
+      showMenu();
+    };
+  }
+  const toShow = () => (wants.picture ? (current?.picture ?? null) : null);
 
   // --- the screen's place and size
 
@@ -295,7 +331,8 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       $('volume').value = Math.round(place * 100);
       $('volume').oninput();
     },
-    sound: () => flip('sound'),
+    picture: () => ticks.picture.click(),
+    sound: () => ticks.sound.click(),
     talk: () => (mine?.pairs ? mine.flipMicrophone() : flip('talk')),
     mine: () => mine?.flip(),
     answer: (yes) => mine?.asking && mine.decide(mine.asking.id, yes),
@@ -334,7 +371,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     look();
   }, () => {});
   function showMenu() {
-    if (mine?.asking) menu.ask(mine.asking.name);
+    if (mine?.asking) menu.ask(mine.asking.name, mine.pairs);
     if (!menu.open) return;
     const { pinned } = hands;
     menu.show({
@@ -348,7 +385,9 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       distance: toSlider(screen.distance, DISTANCE),
       distanceSays: `${screen.distance.toFixed(1)} m`,
       volume: Number($('volume').value) / 100,
-      sound: $('sound').checked,
+      picture: wants.picture,
+      ownRoom,
+      sound: wants.sound,
       pairs: !!mine?.pairs,
       talk: mine?.pairs ? mine.microphone : $('talk').checked,
       mayTalk: mayTalk || !!mine?.pairs,
@@ -393,6 +432,15 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   const whereHead = () => ({ at: head.toArray(), yaw: heading(facing.toArray()) });
   /** @type {[string, XRSessionMode, string][]} */
   const ways = [['enter-vr', 'immersive-vr', 'Enter VR'], ['enter-ar', 'immersive-ar', 'Show it in my room']];
+  let ownRoom = false; // you see it around you
+  /** Without the picture there is only your own room to go to. */
+  function drawWays(inside = renderer.xr.isPresenting) {
+    for (const [id, , name] of ways) $(id).textContent = inside ? 'Leave' : name;
+    if (!inside && !wants.picture) $('enter-ar').textContent = OWN_ROOM;
+    $('enter-vr').hidden = !inside && !wants.picture;
+    $('enter-ar').classList.toggle('main', !inside && !wants.picture);
+  }
+  drawWays();
   for (const [id, mode, name] of ways) {
     navigator.xr?.isSessionSupported(mode).then((ok) => ($(id).disabled = !ok), () => {});
     $(id).onclick = async () => {
@@ -400,10 +448,12 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       if (running) return running.end();
       try {
         const session = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor', 'hand-tracking'] });
-        scene.background = mode === 'immersive-ar' ? null : DARK;
-        ground.visible = mode !== 'immersive-ar';
+        ownRoom = mode === 'immersive-ar';
+        scene.background = ownRoom ? null : DARK;
+        ground.visible = !ownRoom;
         session.addEventListener('end', () => {
-          for (const [other, , label] of ways) $(other).textContent = label;
+          drawWays(false);
+          ownRoom = false;
           scene.background = DARK;
           ground.visible = true;
           showNumbers = false;
@@ -418,7 +468,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
         });
         playSound(); // that was a touch, which it may have been waiting for
         await renderer.xr.setSession(session);
-        for (const [other] of ways) $(other).textContent = 'Leave';
+        drawWays(true);
         placeIn = SETTLE;
         // The headset's own recentring (holding its button) moves everything: bring the screen along.
         renderer.xr.getReferenceSpace()?.addEventListener('reset', () => (placeIn = SETTLE));
@@ -430,6 +480,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   if (!navigator.xr) $('viewer-note').textContent = 'This browser has no VR. The picture shows on this page; drag to look about.';
 
   let last = 0;
+  let offFor = 0; // s that the other headset's cameras have been off
   let lookSoon = false;
   let way = level(0); // where the camera pointed when it took the frame shown
   const tilt = createTilt();
@@ -464,7 +515,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       if (follow.stay && !hands.pinned && !menu.open) aim.come(facing.toArray(), reach(), dt); // the menu is looked at by itself
     }
     feed.refresh();
-    let there = !!current?.picture && feed.ready;
+    let there = wants.picture && !!current?.picture && feed.ready;
     // In 3D the pictures are numbered, and it's there once one is that the camera has told about.
     const deep = there && current.deep;
     if (deep) relief.look(feed.video.videoWidth, feed.video.videoHeight);
@@ -496,8 +547,10 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     menu.asks.visible = inVR && !menu.open && !!mine?.asking;
     hang();
     menu.update();
-    words.show(there && current.on ? '' : status());
-    readout.show(hands.hint || (mine?.trouble ? `Your camera${mine.pairs ? 's' : ''} didn’t start.\nOutside VR, this page says why.` : '') || (there && deep && inVR ? tip() : '') || (showNumbers ? numbers : ''));
+    const its = allowing();
+    offFor = !there && its?.pair && !its.on ? offFor + dt : 0;
+    words.show(there && current.on ? '' : inVR ? wordsInVR() : status());
+    readout.show(hands.hint || (mine?.trouble ? `Your ${mine.trouble} didn’t start.\nOutside VR, this page says why.` : '') || (there && deep && inVR ? tip() : '') || (showNumbers ? numbers : ''));
     renderer.render(scene, camera);
     if (lookSoon && canLook) {
       try {
@@ -508,6 +561,13 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     }
     lookSoon = false;
   });
+
+  /** What stands before you there while there is no picture. Over your own room, nothing you know already: that is what you want to see. */
+  function wordsInVR() {
+    const off = !wants.picture && !!allowing();
+    if (ownRoom && (off || offFor > TOLD_S)) return '';
+    return off ? `${mine?.pairs ? 'Their' : 'The'} picture is off.\nTo see your own room, leave and choose “${OWN_ROOM}”.` : status();
+  }
 
   /** What the camera in 3D needs, or ''. */
   function tip() {
@@ -541,12 +601,12 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   $('me').textContent = link.session.self.name;
   link.session.on('self', (self) => ($('me').textContent = self.name));
 
-  /** @param {Camera} c */
-  const ask = (c) => link.watch.send({ key, eyes: !!mine }, c.id);
+  /** Asks to watch, and says what for: also when that changes. @param {Camera} c */
+  const ask = (c) => link.watch.send({ key, eyes: !!mine, picture: wants.picture, sound: wants.sound }, c.id);
   link.session.on('join', (peer) => {
     if (peer.page !== 'camera' && peer.page !== 'both') return;
     /** @type {Camera} */
-    const c = { id: peer.peerId, name: peer.name ?? 'the camera', state: '', on: true, mm: DEFAULT_MM, front: false, deep: false, placed: false, pair: false, turns: createTurns(), since: 0, picture: null, sound: null };
+    const c = { id: peer.peerId, name: peer.name ?? 'the camera', state: '', on: true, sounds: true, mm: DEFAULT_MM, front: false, deep: false, placed: false, pair: false, turns: createTurns(), since: 0, picture: null, sound: null };
     cameras.set(c.id, c);
     ask(c);
     draw();
@@ -555,7 +615,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     const c = cameras.get(peer.peerId);
     if (!c) return;
     cameras.delete(c.id);
-    if (current === c) show([...cameras.values()].find((other) => other.picture) ?? null);
+    if (current === c) show(next());
     draw();
   });
   link.watch.on((data, peer) => {
@@ -564,6 +624,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     if (!c || !['asking', 'allowed', 'refused'].includes(answer?.state)) return;
     c.state = answer.state;
     c.on = answer.on !== false;
+    c.sounds = answer.sound !== false;
     c.mm = readLens(answer.mm) ?? DEFAULT_MM;
     if (c.front !== !!answer.front) {
       c.front = !!answer.front;
@@ -581,7 +642,10 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     }
     if (c.state !== 'allowed') {
       c.picture = c.sound = null;
-      if (current === c) show([...cameras.values()].find((other) => other.picture) ?? null);
+      if (current === c) show(next());
+    } else if (c.pair && !c.on && c.picture) {
+      c.picture = null; // its last one would hang there, while you may go on talking
+      if (current === c) show(c);
     }
     draw();
   });
@@ -620,16 +684,26 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     if (!c || (kind !== 'picture' && kind !== 'sound')) return;
     c[kind] = stream;
     c.since = seconds;
-    if (kind === 'picture' || current === c) show(kind === 'picture' ? c : current);
+    if (kind === 'picture' || !current || current === c) show(kind === 'picture' ? c : (current ?? c));
   });
+  /** The one to show when the last is gone: with a picture, or else to be heard. */
+  const next = () => {
+    const all = [...cameras.values()];
+    return all.find((c) => c.picture) ?? all.find((c) => c.sound) ?? null;
+  };
+  /** One that has let this device in. */
+  const allowing = () => (current?.state === 'allowed' ? current : [...cameras.values()].find((c) => c.state === 'allowed'));
 
   /** @param {Camera|null} c */
   function show(c) {
     const changed = current !== c;
     if (changed && current && voice) link.unsend(voice, current.id);
     current = c;
-    if (changed) changeKind();
-    feed.play(c?.picture ?? null);
+    if (changed) {
+      changeKind();
+      traffic = createTraffic();
+    }
+    feed.play(toShow());
     if (changed && c && voice) link.send(voice, c.id, 'voice');
     playSound();
     draw();
@@ -639,13 +713,13 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
 
   const speaker = new Audio();
   function playSound() {
-    speaker.muted = !$('sound').checked;
+    speaker.muted = !wants.sound;
     speaker.volume = Number($('volume').value) / 100;
     const stream = current?.sound ?? null;
     if (speaker.srcObject !== stream) speaker.srcObject = stream;
     if (stream && !speaker.muted) speaker.play().then(() => ($('unmute').hidden = true), (err) => ($('unmute').hidden = err.name !== 'NotAllowedError'));
   }
-  $('sound').onchange = $('volume').oninput = $('unmute').onclick = () => {
+  $('volume').oninput = $('unmute').onclick = () => {
     playSound();
     showMenu();
   };
@@ -676,13 +750,15 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   const looksOn = !mine?.pairs && !document.querySelector('button[value=both]').hidden;
   function status() {
     const all = [...cameras.values()];
-    const off = (/** @type {Camera} */ c) => (c.pair ? `The cameras of ${mine?.pairs ? 'the other headset' : 'that headset'} are off.` : 'The camera has stopped.');
+    const allowed = allowing();
+    const heard = (/** @type {Camera} */ c, /** @type {boolean} */ seen) => (mine?.pairs ? hearingSays({ wants, sounds: c.sounds, seen }) : '');
+    const off = (/** @type {Camera} */ c) => (c.pair ? `The cameras of ${mine?.pairs ? 'the other headset' : 'that headset'} are off.${heard(c, false)}` : 'The camera has stopped.');
+    if (allowed && !wants.picture) return withoutPicture({ wants, sounds: allowed.sounds, pairs: !!mine?.pairs });
     if (current?.picture) {
       if (!current.on) return off(current);
       if (current.deep && !current.placed) return 'The camera is finding its place.\nIt should be moved slowly about.';
-      return feed.ready && (!current.deep || relief.seen) ? `${current.pair ? `Seeing through ${current.name}` : `Watching ${current.name}`}${current.deep ? ', in 3D' : ''}.` : 'The picture is on its way…';
+      return feed.ready && (!current.deep || relief.seen) ? `${current.pair ? `Seeing through ${current.name}` : `Watching ${current.name}`}${current.deep ? ', in 3D' : ''}.${heard(current, true)}` : 'The picture is on its way…';
     }
-    const allowed = all.find((c) => c.state === 'allowed');
     if (allowed) return allowed.pair && !allowed.on ? off(allowed) : 'The picture is on its way…';
     if (all.some((c) => c.state === 'asking')) return `Tap Allow on ${other}.`;
     const no = all.find((c) => c.state === 'refused');
@@ -695,11 +771,11 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     const text = status();
     if ($('viewer-status').textContent !== text) $('viewer-status').textContent = text;
     const { width, height } = sizeOf();
-    const angles = current?.picture && width ? viewAngles(current.mm, width, height) : null;
+    const angles = toShow() && width ? viewAngles(current.mm, width, height) : null;
     $('sees').textContent = angles ? `${current.pair ? 'Each of its cameras' : 'The camera'} sees ${Math.round(angles.across)}° across and ${Math.round(angles.down)}° up and down.` : '';
-    $('viewer-numbers').textContent = current?.picture ? numbers : '';
+    $('viewer-numbers').textContent = numbers;
     $('turn-says').textContent =
-      follow.lock || !current?.picture || current.deep ? ''
+      follow.lock || !toShow() || current.deep ? ''
       : current.turns.any ? `To line them up, point the camera the way you face and pull the trigger. ${learned ? `The screen’s timing is matched to this camera (${Math.round(lag)} ms).` : 'Turn the camera about for some seconds in VR, and the headset learns its timing.'}`
       : current.pair ? 'It says which way it looks once its wearer is in VR.'
       : seconds - current.since > SENSOR_WAIT_S ? 'This camera doesn’t say which way it points, so the screen stays level.'
@@ -710,13 +786,16 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   setInterval(async () => {
     seconds++;
     for (const c of cameras.values()) if (!c.state && seconds % ASK_AGAIN_S === 0) ask(c);
-    const pc = current && link.connection(current.id);
+    const from = current ?? allowing();
+    const pc = from && link.connection(from.id);
     if (pc) {
-      const deep = current.deep;
-      numbers = describeReceiving(meter((await pc.getStats()).values()), deep ? relief.delay : feed.delay) + (deep ? `\n${relief.describe()}` : '');
-      const drawing = pace.describe();
-      if (drawing) numbers += `\n${drawing}`;
-    }
+      const reports = [...(await pc.getStats()).values()];
+      const all = traffic(reports);
+      const read = meter(reports);
+      const seen = !!toShow();
+      const deep = seen && current.deep;
+      numbers = [seen ? describeReceiving(read, deep ? relief.delay : feed.delay) : describePath(all), describeTraffic(all), deep && relief.describe(), pace.describe()].filter(Boolean).join('\n');
+    } else numbers = '';
     if (renderer.xr.isPresenting) drawSettings();
     draw();
     showMenu();
@@ -732,7 +811,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
 
   // For tools/e2e.mjs.
   if (globalThis.telepTest) {
-    Object.assign(globalThis.telepTest, { renderer, scene, camera, screen, relief, stage, readout, feed, speaker, cameras, link, menu, hands });
+    Object.assign(globalThis.telepTest, { renderer, scene, camera, screen, relief, stage, words, readout, feed, speaker, cameras, link, menu, hands });
     Object.defineProperties(globalThis.telepTest, { numbers: { get: () => numbers }, lag: { get: () => (learned ? lag : null) } });
   }
 }

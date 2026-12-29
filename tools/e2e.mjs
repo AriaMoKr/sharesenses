@@ -5,8 +5,8 @@
 // Its parts run at the same time: devices (they meet, and what is allowed), vr (the screen), pin (the
 // menu, pinning and bare hands), swing (the timing), deep (the scene in 3D, from made-up-ar.js's tablet),
 // tablet (starting and stopping that), pair (two headsets that see through each other, with
-// made-up-quest.js's cameras), back (the tablet sees through the headset) and echo (a headset that sees through
-// its own eyes, by partner.mjs's way). Each has a Chrome of its own, since pages in one share its made-up
+// made-up-quest.js's cameras), ways (what goes each way between those, as each wants it), back (the tablet sees
+// through the headset) and echo (a headset that sees through its own eyes, by partner.mjs's way). Each has a Chrome of its own, since pages in one share its made-up
 // camera, and then get it in the size the first of them asked for. No more than four at once, or the
 // computer can't keep up and the pictures come late.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -223,6 +223,37 @@ const sees = (who, colour, times = 1) => who.$(`new Promise((done) => {
 /** Where made-up-quest.js's post is for each of its cameras, with the head turned so far to the left: degrees to the right. */
 const post = (left = 0) => [-0.0637 / 2, 0.0637 / 2].map((x) => (Math.atan2(0.14 - x * Math.cos(left), 0.8 - x * Math.sin(left)) * 180) / Math.PI);
 const near = (seen, want, by) => seen.every((e, i) => e && Math.abs(e[0] - want[i]) < by);
+/** The part of what a headset draws that isn't clear, 0 to 1: in your own room, that covers it. */
+const drawn = (who) => who.$(`new Promise((done) => {
+  const T = telepTest, { renderer } = T, gl = renderer.getContext(), draw = (renderer.plain ??= renderer.render.bind(renderer));
+  renderer.render = (scene, camera) => {
+    draw(scene, camera);
+    if (camera !== T.camera) return;
+    renderer.render = draw;
+    const p = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4), was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    let n = 0;
+    for (let i = 3; i < p.length; i += 4) if (p[i]) n++;
+    done((4 * n) / p.length);
+  };
+})`);
+/** What a device sends to the first that watches it, in Mbit/s: all, and of it the picture and the sound; and how many pictures. */
+const sending = (who, ms = 900) => who.$(`(async () => {
+  const pc = telepTest.link.connection([...telepTest.viewers.keys()][0]);
+  const read = async () => {
+    const all = [...(await pc.getStats()).values()], of = (kind) => all.filter((r) => r.type === 'outbound-rtp' && r.kind === kind).reduce((n, r) => n + r.bytesSent + r.headerBytesSent, 0);
+    return { t: performance.now(), all: all.find((r) => r.type === 'transport').bytesSent, picture: of('video'), sound: of('audio'), frames: all.reduce((n, r) => n + (r.framesSent ?? 0), 0) };
+  };
+  const a = await read();
+  await new Promise((done) => setTimeout(done, ${ms}));
+  const b = await read();
+  return { frames: b.frames - a.frames, ...Object.fromEntries(['all', 'picture', 'sound'].map((k) => [k, ((b[k] - a[k]) * 8) / 1000 / (b.t - a.t)])) };
+})()`);
+/** Whether none was sent of the picture: the browser may still try the network with an odd packet. */
+const noPicture = ({ frames, picture }) => frames === 0 && picture < 0.02;
+const inWords = ({ all, picture, sound }) => `${all.toFixed(3)} Mbit/s, of it ${picture.toFixed(3)} the picture and ${sound.toFixed(3)} the voice`;
 
 const parts = {
   /** Two headsets that see through each other: each is allowed by the other, and each eye gets its own camera, where the other looks. */
@@ -232,7 +263,7 @@ const parts = {
     const [ann, ben] = await Promise.all([headset('Ann', '127.0.0.1'), headset('Ben', 'localhost')]);
     const both = [ann, ben];
     const status = (who, words) => who.until(says('viewer-status', words));
-    const sends = (who) => who.$(`[...telepTest.viewers.keys()].some((id) => telepTest.link.connection(id)?.getSenders().some((s) => s.track))`);
+    const sends = (who, kind = '') => who.$(`[...telepTest.viewers.keys()].some((id) => telepTest.link.connection(id)?.getSenders().some((s) => s.track?.kind.startsWith('${kind}')))`);
 
     await ann.open('');
     check('a headset is offered to see through another', await ann.$(`!document.querySelector('button[value=both]').hidden && document.querySelector('button[value=camera]').hidden`));
@@ -361,7 +392,8 @@ const parts = {
     await ann.shoot('19-menu-of-two');
     await press(ann, hers, 'mine');
     check('switched off in there, they are off', await ann.until('!telepTest.mine.on && !telepTest.pair', 3000));
-    check('nothing is sent any more, and Ben is told', (await status(ben, 'cameras of the other headset are off')) && !(await sends(ann)), await ben.text('viewer-status'));
+    check('no picture is sent any more, and Ben is told', (await status(ben, 'cameras of the other headset are off')) && !(await sends(ann, 'video')), await ben.text('viewer-status'));
+    check('but her voice goes on', await sends(ann, 'audio'));
     check('while Ann still sees through him', await ann.$('telepTest.screen.picture.visible'));
     await press(ann, hers, 'mine');
     check('and on again, he sees through her again', await ben.until('telepTest.screen.picture.visible && telepTest.feed.ready && [...telepTest.cameras.values()][0].on', 10000), await ben.text('viewer-status'));
@@ -391,12 +423,163 @@ const parts = {
     await ann.shoot('22-both-on');
   },
 
+  /** What goes each way between two headsets: each picture and each voice by itself, and nothing that isn't wanted. */
+  async ways({ check, device }) {
+    const CODE = 'each-way1';
+    const o = { size: { width: 900, height: 700 }, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST}` };
+    const [ann, ben] = await Promise.all([device('Ann', o), device('Ben', { ...o, host: 'localhost' })]);
+    const TICKS = ['their-picture', 'their-voice', 'my-picture', 'my-voice'];
+    const ticked = (who) => who.$(`${JSON.stringify(TICKS)}.map((id) => (document.getElementById(id).checked ? 'on' : 'off')).join()`);
+    const sees = 'telepTest.feed.ready && telepTest.screen.picture.visible';
+    /** Whether a voice comes in, and is played: by what has arrived of it. */
+    const hears = async (who) => {
+      const heard = `(async () => { const pc = telepTest.link.connection([...telepTest.cameras.keys()][0]), all = [...(await pc.getStats()).values()]; return telepTest.speaker.muted ? 0 : all.filter((r) => r.type === 'inbound-rtp' && r.kind === 'audio').reduce((n, r) => n + r.packetsReceived, 0); })()`;
+      const before = await who.$(heard);
+      await sleep(400);
+      return (await who.$(heard)) > before + 5;
+    };
+    const status = (who, words) => who.until(says('viewer-status', words), 4000);
+    await Promise.all([ann, ben].map(async (who) => {
+      await who.open(`?as=both&room=${CODE}`);
+      await who.until('window.telepTest?.mine');
+    }));
+    // Ann looks about, or her picture would take next to no data.
+    await ann.$('madeUpQuest.turns = (t) => [0.3 * Math.sin(t / 640), 0.08 * Math.sin(t / 410), 0]');
+    check('at first, all four are on', (await ticked(ann)) === 'on,on,on,on', await ticked(ann));
+
+    // Ann wants to send her voice only.
+    await ann.click('#my-picture');
+    await ann.click('#my-voice');
+    check('with nothing ticked, there is nothing to start', await ann.$(`document.getElementById('camera-toggle').disabled && document.getElementById('camera-toggle').textContent === 'Nothing to start'`), await ann.text('camera-toggle'));
+    await ann.click('#my-voice');
+    check('or the microphone alone', (await ann.text('camera-toggle')) === 'Start my microphone', await ann.text('camera-toggle'));
+    await ann.click('#camera-toggle');
+    check('then the cameras stay off', (await ann.until(`telepTest.sound && ${says('camera-toggle', 'Stop my microphone')}`)) && (await ann.$('madeUpQuest.asked === 0 && !telepTest.mine.on && telepTest.mine.microphone')), await ann.text('camera-status'));
+    await ben.click('#camera-toggle');
+    await Promise.all([ann, ben].map((who) => who.until(`document.querySelector('#viewers button.main')`)));
+    check('the question is about both', await ben.$(says('viewers', 'wants to see what you see, and to hear you')), await ben.text('viewers'));
+    check('no voice is sent before Allow', await ann.$(`[...telepTest.viewers.keys()].every((id) => telepTest.link.connection(id).getSenders().every((s) => !s.track))`));
+    await ann.click('#viewers button.main');
+    await ben.click('#viewers button.main');
+    check('Ben is told that he only hears her', await status(ben, 'The cameras of the other headset are off. You hear them.'), await ben.text('viewer-status'));
+    check('and he does', await hears(ben));
+    check('while she sees and hears him', (await ann.until(sees)) && (await hears(ann)), await ann.text('viewer-status'));
+    const voice = await sending(ann);
+    check('she sends her voice, and no picture', noPicture(voice) && voice.sound > 0.005 && voice.all < 0.12, voice);
+    check('and her page says so', (await ann.text('camera-status')) === 'The other one hears you, but doesn’t see what you see.', await ann.text('camera-status'));
+
+    // Her cameras too, and Ben turns off what he doesn't want.
+    await ann.click('#my-picture');
+    check('ticked, her cameras start, and Ben sees through her', await ben.until(sees), await ben.text('viewer-status'));
+    await sleep(500);
+    const all = await sending(ann);
+    check('then the picture is most of it', all.picture > 5 * all.sound && all.sound > 0.005, all);
+    await ben.click('#their-picture');
+    await ben.frames(2);
+    check('turned off by Ben, her picture is gone at once', !(await ben.$('telepTest.feed.ready || telepTest.screen.picture.visible')) && (await status(ben, 'Their picture is off. You hear them.')), await ben.text('viewer-status'));
+    await ann.until(says('viewers', 'turned your picture off'), 3000);
+    await sleep(300);
+    const without = await sending(ann);
+    check('and isn’t sent any more, but her voice is', noPicture(without) && without.sound > 0.005 && (await hears(ben)), without);
+    check('which she can read', (await ann.$(says('viewers', 'They’ve turned your picture off, so it isn’t sent.'))) && (await ann.text('camera-status')) === 'The other one hears you, but doesn’t see what you see.', await ann.text('viewers'));
+    check('with only his own room to go to', await ben.$(`document.getElementById('enter-vr').hidden && document.getElementById('enter-ar').textContent === 'Show my own room'`));
+    check('the numbers tell what it takes', await ben.until(`/^network .+\\nall data: 0\\.0\\d Mbit\\/s in, /.test(telepTest.numbers)`, 4000), await ben.$('telepTest.numbers'));
+    const frame = await ann.$('telepTest.feed.frame');
+    check('Ann goes on seeing through him', await ann.until(`telepTest.feed.frame > ${frame} + 20`, 4000));
+    await ben.shoot('28-their-picture-off');
+    await ann.shoot('29-turned-off-by-the-other');
+    // Another one that looks on isn't bound by that.
+    const tablet = await device('tablet', { host: 'app.localhost' });
+    await tablet.open(`?as=viewer&room=${CODE}`);
+    await ann.until(`telepTest.mine.asking`);
+    await ann.click('#viewers button.main');
+    check('a tablet that looks on gets the picture all the same', await tablet.until(sees), await tablet.text('viewer-status'));
+    check('and still nothing of it goes to Ben', noPicture(await sending(ann, 500)));
+    await tablet.page.send('Page.close');
+
+    // In his own room, nothing covers it.
+    await ben.click('#enter-ar');
+    await ben.until('telepTest.renderer.xr.isPresenting');
+    await sleep(500);
+    check('in his own room, nothing is before it', (await drawn(ben)) === 0, await drawn(ben));
+    const worn = wearer(ben);
+    const label = (id) => ben.$(`telepTest.menu.panel.get('${id}').label`);
+    const press = async (id) => {
+      const { x, y } = await ben.$(`(({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 }))(telepTest.menu.panel.get('${id}'))`);
+      await worn.pointAt(`(() => { const p = telepTest.menu.panel; return p.mesh.localToWorld(p.mesh.position.clone().set((${x} / p.w - 0.5) * p.width, (0.5 - ${y} / p.h) * p.height, 0)); })()`);
+      await worn.button('trigger');
+    };
+    await worn.button('b-button');
+    const labels = async () => (await Promise.all(['picture', 'sound', 'mine', 'talk'].map(label))).join(', ');
+    check('the menu has all four', (await labels()) === 'Their picture: off, Their voice: on, My cameras: on, My voice: on', await labels());
+    check('and nothing to place while there is no picture', await ben.$(`['move', 'lock', 'deep', 'pin', 'front', 'stay', 'usual'].every((id) => telepTest.menu.panel.get(id).disabled) && telepTest.menu.panel.get('size').hidden && /nothing to place/.test(telepTest.menu.panel.get('sizeSays').text)`));
+    await ben.shoot('30-menu-their-picture-off');
+    await ben.$(`window.shown = (async () => { const from = performance.now(), stale = () => telepTest.screen.picture.visible; await new Promise((done) => document.getElementById('their-picture').addEventListener('change', done, { once: true })); const at = performance.now(), old = stale(); while (!stale() && performance.now() - at < 8000) await new Promise(requestAnimationFrame); return { old, ms: performance.now() - at }; })(); 0`);
+    await press('picture');
+    const back = await ben.$('window.shown');
+    check('switched on there, he sees through her again, and never an old picture', !back.old && back.ms < 3000 && (await ticked(ben)) === 'on,on,on,on', back);
+    check('over his room', (await drawn(ben)) > 0.1);
+    await press('sound');
+    await sleep(300);
+    const mute = await sending(ann);
+    check('her voice turned off, that isn’t sent, and the picture is', mute.sound === 0 && mute.picture > 0 && (await label('sound')) === 'Their voice: off', mute);
+    await press('picture');
+    await sleep(400);
+    const none = await sending(ann);
+    check('both off, next to nothing comes', noPicture(none) && none.sound === 0 && none.all < 0.02, none);
+    await press('sound');
+    check('on again, he hears her', await ben.until('!telepTest.speaker.muted', 1000) && (await hears(ben)));
+    console.log(`          Ann sends Ben, in all: ${inWords(all)}`);
+    console.log(`          with her picture off:  ${inWords(without)}`);
+    console.log(`          with both off:         ${inWords(none)}`);
+    console.log(`          her picture is back after ${Math.round(back.ms)} ms`);
+
+    // His own two, from in there: the one goes on without the other.
+    await press('mine');
+    check('his cameras off, his voice goes on', (await ben.until('!telepTest.mine.on && madeUpQuest.on === 0 && telepTest.mine.microphone', 3000)) && (await status(ann, 'cameras of the other headset are off. You hear them.')) && (await hears(ann)), await ann.text('viewer-status'));
+    check('and Ann isn’t left with his last picture', await ann.$('!telepTest.feed.ready && !telepTest.screen.picture.visible'));
+    await press('talk');
+    await sleep(300);
+    const quiet = await sending(ben);
+    check('his voice off too, not even silence is sent', quiet.sound === 0 && noPicture(quiet) && (await ben.$('telepTest.sound.getAudioTracks().every((t) => !t.enabled)')), quiet);
+    check('and Ann reads why', await status(ann, 'are off. Their microphone is off.'), await ann.text('viewer-status'));
+    check('the page agrees', (await ticked(ben)) === 'off,on,off,off', await ticked(ben));
+    await ben.$(`telepTest.renderer.xr.getSession().end()`);
+
+    // It is remembered; and in VR, each starts by itself, whatever was ticked.
+    await ben.open(`?as=both&room=${CODE}`);
+    await ben.until(`window.telepTest?.mine`);
+    check('all of it is remembered', (await ticked(ben)) === 'off,on,off,off', await ticked(ben));
+    await ben.click('#their-picture');
+    await ben.click('#my-picture');
+    await ben.click('#my-voice');
+    check('his picture comes from her again', await ben.until(sees, 15000), await ben.text('viewer-status'));
+    check('and nothing of his is on by itself', await ben.$('!telepTest.mine.on && !telepTest.mine.microphone && madeUpQuest.asked === 0'));
+    await ben.click('#enter-vr');
+    await ben.until('telepTest.renderer.xr.isPresenting');
+    await sleep(500);
+    await worn.button('b-button');
+    check('which the menu shows', (await label('mine')) === 'My cameras: off' && (await label('talk')) === 'My voice: off', await labels());
+    await press('talk');
+    check('his voice alone is started from there', (await ben.until('telepTest.mine.microphone', 3000)) && (await ben.$('madeUpQuest.asked === 0')) && (await ticked(ben)) === 'on,on,off,on' && (await hears(ann)), await ticked(ben));
+    await press('mine');
+    check('and then his cameras', (await ann.until(sees, 8000)) && (await label('mine')) === 'My cameras: on', await ann.text('viewer-status'));
+    await press('picture');
+    check('in VR there is no room to see: it says how to', await ben.until(`telepTest.words.mesh.visible && !telepTest.screen.picture.visible && /leave, and then choose “Show my own room”/.test(telepTest.menu.panel.get('sizeSays').text)`, 1000), await ben.$(`telepTest.menu.panel.get('sizeSays').text`));
+    await ben.shoot('31-off-in-vr');
+    await ben.$(`telepTest.renderer.xr.getSession().end()`);
+
+    // Stop is for all of it.
+    await ann.click('#camera-toggle');
+    check('stopped, she sends nothing, and nothing is on', (await ann.until(`madeUpQuest.on === 0 && !telepTest.sound && [...telepTest.viewers.keys()].every((id) => telepTest.link.connection(id).getSenders().every((s) => !s.track))`, 3000)) && (await ann.text('camera-toggle')) === 'Start my cameras and microphone', await ann.text('camera-toggle'));
+  },
+
   /** One headset that sees through its own eyes, by another page that sends back what it gets. */
   async echo({ check, device }) {
     const size = { width: 900, height: 700 };
     const [ben, mirror] = await Promise.all([device('Ben', { host: 'localhost', size, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST}` }), device('mirror', { size, before: `${HEADSET};${ECHO}` })]);
     await Promise.all([ben.open('?as=viewer&room=echo-own1'), mirror.open('?as=both&room=echo-own1')]);
-    await mirror.$(`document.getElementById('microphone').checked = false`);
+    await mirror.$(`document.getElementById('my-voice').checked = false`);
     // As it went on a Quest: Enter after the code presses the first button, which is for looking on.
     await mirror.until('telepTest.mine?.asking');
     await mirror.$('telepTest.mine.decide(telepTest.mine.asking.id, false)');
@@ -496,6 +679,13 @@ const parts = {
     check('while the headset goes on watching', await quest.until(`telepTest.feed.frame > ${frame} + 20`, 4000));
 
     await worn.button('b-button');
+    await press('picture');
+    check('its wearer can do without the tablet’s picture', (await quest.until(`!telepTest.screen.picture.visible && ${says('viewer-status', 'The picture is off, and the sound is on.')}`, 1000)) && (await label('picture')) === 'Picture: off' && !(await quest.$(`document.getElementById('show').checked`)), [await label('picture'), await quest.text('viewer-status')]);
+    await sleep(300);
+    const less = await sending(tablet);
+    check('which isn’t sent then, while the tablet goes on seeing through the headset', noPicture(less) && less.sound > 0.005 && (await tablet.$(seen)), less);
+    await press('picture');
+    check('and is there again when it’s wanted', (await quest.until('telepTest.feed.ready && telepTest.screen.picture.visible', 3000)) && (await label('picture')) === 'Picture: on');
     check('the menu says so, and has a switch for it', (await label('mine')) === 'My camera: on' && /They see what you see/.test(await label('status')) && (await label('talk')).startsWith('Talk back'), [await label('mine'), await label('status'), await label('talk')]);
     await press('mine');
     check('switched off there, it is off, and the tablet is told', (await quest.until('madeUpQuest.on === 0 && !telepTest.mine.on', 3000)) && (await tablet.until(`document.getElementById('theirs').hidden && ${says('see-says', 'camera is off')}`, 3000)), await tablet.text('see-says'));
@@ -589,6 +779,11 @@ const parts = {
     }
     await camera.click('#microphone');
     check('the microphone turns off', await camera.until(`telepTest.sound.getAudioTracks().every((t) => !t.enabled)`));
+    await sleep(200);
+    const muted = await sending(camera, 500);
+    check('and not even silence is sent, while the picture is', muted.sound === 0 && muted.picture > 0, muted);
+    await camera.click('#microphone');
+    check('and on again', await camera.until(`telepTest.sound.getAudioTracks().every((t) => t.enabled)`) && (await sending(camera, 500)).sound > 0);
     await viewer.click('#talk');
     check('the headset’s voice reaches the camera', await camera.until(`[...telepTest.viewers.values()].some((v) => v.voice?.srcObject && v.voice.currentTime > 0)`));
     await viewer.click('#talk');
@@ -1301,6 +1496,14 @@ const parts = {
     check('and no more depth comes', came > 100 && (await viewer.$('came')) === came, [came, await viewer.$('came')]);
     await tap('Allow');
     check('allowed again, it’s back in 3D', await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 8000), await viewer.text('viewer-status'));
+    // The headset can do without the picture, and then gets no depth either.
+    await viewer.$(`document.getElementById('show').click()`);
+    check('its picture turned off by the headset, that says so', (await viewer.until(`!telepTest.relief.mesh.visible && ${says('viewer-status', 'The picture is off, and the sound is on.')}`, 2000)) && (await camera.until(says('viewers', 'They’ve turned the picture off, so it isn’t sent.'), 2000)), [await viewer.text('viewer-status'), await camera.text('viewers')]);
+    await sleep(500);
+    const unseen = await sending(camera);
+    check('and neither it nor its depth is sent, but the sound is', noPicture(unseen) && unseen.sound > 0.005 && unseen.all < 0.12, unseen);
+    await viewer.$(`document.getElementById('show').click()`);
+    check('turned on, it’s back in 3D', await viewer.until('telepTest.relief.mesh.visible && telepTest.relief.seen?.deep', 5000), await viewer.text('viewer-status'));
 
     // Left with the tablet's own Back, the ordinary camera returns.
     await camera.$('madeUp.session.end()');
@@ -1365,7 +1568,7 @@ const parts = {
 const unknown = args.filter((name) => !(name in parts));
 try {
   if (unknown.length) throw new Error(`No part is called ${unknown.join(' or ')}: there are ${Object.keys(parts).join(', ')}.`);
-  const queue = args.length ? args : ['deep', 'pair', 'devices', 'tablet', 'swing', 'back', 'echo', 'pin', 'vr']; // the longest first
+  const queue = args.length ? args : ['deep', 'pair', 'ways', 'devices', 'tablet', 'swing', 'back', 'echo', 'pin', 'vr']; // the longest first
   const run = async (name) => {
     const at = await bench(name);
     /** @type {any} */

@@ -33,7 +33,7 @@ try {
   await page.send('Page.bringToFront');
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.telepTest = {};;${iwer};if (location.protocol.startsWith('http')) { window.xr = new IWER.XRDevice(IWER.metaQuest3); window.xr.installRuntime({ forceInstall: true }); }\n${echo}` });
   await page.goto(`${site}?as=both&room=${code}`, 500);
-  await page.evaluate(`document.getElementById('microphone').checked = false; document.getElementById('camera-toggle').click()`);
+  await page.evaluate(`document.getElementById('my-voice').checked = false; document.getElementById('camera-toggle').click()`);
   let said = '';
   let its = null; // the headset it answers
   while (!over) {

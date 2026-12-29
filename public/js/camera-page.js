@@ -10,8 +10,12 @@
 // go by one link, which stays as the cameras come and go, and those are its two front ones (pair-camera.js). A
 // headset that watches a tablet has both sides, too: whoever holds the tablet can ask to see what the headset sees
 // (their-view.js). Then it is only its left camera, off until its wearer allows it, each time.
+//
+// A device says which of the two streams it wants. What it doesn't, and what is off here, `flow` holds back: the
+// browser then neither codes nor sends it, and it can go on within a fraction of a second.
 import { createAllowed, isKey } from './allowed.js';
 import { cameraName, DEFAULT_RATE, PICTURES, pictureFor, RATES, videoConstraints, VOICE, whyNoCamera } from './cameras.js';
+import { choice, keepChoice } from './choices.js';
 import { openDepthCamera, seesDepth, whyNoDepth } from './depth-camera.js';
 import { pack } from './depth.js';
 import { deviceModel, keepLens, lensFor } from './lens.js';
@@ -22,6 +26,7 @@ import { openPairCamera, whyNoPair } from './pair-camera.js';
 import { createTheirView } from './their-view.js';
 import { LOOKS_DOWN } from './pair.js';
 import { lookingOut, packTurn, pointing } from './turns.js';
+import { KINDS, sendingSays, startSays, turnedOff, wanted as wantedBy } from './ways.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const option = (value, text) => new Option(text, value);
@@ -39,6 +44,7 @@ const onScreen = () =>
   });
 
 const SILENT = ' The microphone didn’t start, so there is no sound.';
+const NO_MICROPHONE = 'The microphone didn’t start. Check that this page may use it.';
 const FLAT_AGAIN = 'It’s flat again: 3D ends when you leave it, or this page leaves the screen. Tap to start it again.';
 /** A camera let go is free after a moment. */
 const FREED_MS = 400;
@@ -48,7 +54,7 @@ const OWED = 4;
 const PAIR_CODECS = ['H265', 'H264'];
 /** How often a headset shows its wearer what it sends, on the page. */
 const SMALL_MS = 200;
-/** So long it's told in VR that the camera didn't start. */
+/** So long it's told in VR that a camera or the microphone didn't start. */
 const TROUBLE_MS = 10_000;
 
 /**
@@ -60,7 +66,8 @@ const TROUBLE_MS = 10_000;
  * @property {'asking'|'allowed'|'refused'} state
  * @property {(reports: Iterable<any>) => import('./numbers.js').Numbers|null} meter
  * @property {import('./numbers.js').Numbers|null} numbers
- * @property {MediaStream[]} sent  what it is being sent; another array each time it's allowed or sent away
+ * @property {import('./ways.js').Both} wants  which of the two it wants
+ * @property {Map<'picture'|'sound', MediaStream>} sent  what it has been sent, though it may be held back now; another map each time it's allowed or sent away
  * @property {HTMLAudioElement|null} voice
  * @property {number} owed  messages with depth on their way to it
  * @property {boolean} eyes  whether it is a headset with a camera of its own, to see through
@@ -71,11 +78,11 @@ const TROUBLE_MS = 10_000;
  * @typedef {object} Mine
  * @property {boolean} pairs  it's one of two headsets that see and hear each other, and not one that watches a tablet
  * @property {boolean} wanted  there is someone who may see through them
- * @property {boolean} trouble  they have just failed to start
- * @property {boolean} on  they are sent to whoever is allowed
+ * @property {string} trouble  what has just failed to start: 'cameras' or 'microphone', else ''
+ * @property {boolean} on  they are on, and sent to whoever is allowed and wants that
  * @property {boolean} busy  starting
- * @property {() => void} flip  starts or stops them
- * @property {boolean} microphone
+ * @property {() => void} flip  starts or stops them, and nothing else
+ * @property {boolean} microphone  of one of two: its wearer's voice is on
  * @property {() => void} flipMicrophone
  * @property {{ id: string, name: string }|null} asking  who waits for an answer
  * @property {(id: string, yes: boolean) => void} decide
@@ -104,6 +111,8 @@ export function open(code, shared = null, one = false) {
 
   const say = (text) => ($('camera-status').textContent = text);
   const watching = () => [...viewers.values()].filter((v) => v.state === 'allowed');
+  /** Those that want the picture, and so what goes with it. */
+  const seeing = () => watching().filter((v) => v.wants.picture);
   /** The lens of the camera in use, in mm equivalent. */
   let mm = DEFAULT_MM;
   const model = deviceModel();
@@ -120,6 +129,12 @@ export function open(code, shared = null, one = false) {
   let knows = { placed: false, deep: false, measures: true };
   /** What the headset sees, for whoever is here. */
   const theirs = shared ? null : createTheirView((message, id) => link?.watch.send(message, id));
+  /** One of two headsets that see through each other: it sends its cameras' picture and its wearer's voice, each by itself. */
+  const pairs = !!shared && !one;
+  const eyes = $('my-picture');
+  const microphone = pairs ? $('my-voice') : $('microphone');
+  /** Whether its wearer wants to hear anyone; whether the headset is to be heard here. */
+  const hear = pairs ? $('their-voice') : $('hear');
 
   // The choices.
   $('camera-code').textContent = code;
@@ -129,6 +144,7 @@ export function open(code, shared = null, one = false) {
   const codecs = new Set((RTCRtpSender.getCapabilities('video')?.codecs ?? []).map((c) => c.mimeType.replace(/^video\//i, '')));
   for (const extra of ['rtx', 'red', 'ulpfec', 'flexfec-03']) codecs.delete(extra);
   $('codec').append(option('', 'the browser’s choice'), ...[...codecs].map((c) => option(c, c)));
+  if (pairs) for (const tick of [eyes, microphone]) tick.checked = choice(store('localStorage'), tick.id, true);
 
   // --- the camera and the microphone
 
@@ -203,7 +219,7 @@ export function open(code, shared = null, one = false) {
   /** @type {number[]|null} */
   let pointed = null;
   /** Tells everyone watching, or only some. @param {Viewer[]} [to] */
-  function tellTurn(to = watching()) {
+  function tellTurn(to = seeing()) {
     if (!pointed || deep || shared) return; // in 3D each picture comes with its own, and a headset tells all the time
     const reading = packTurn(performance.now(), pointed);
     for (const v of to) link?.turn.send(reading, v.id);
@@ -221,49 +237,126 @@ export function open(code, shared = null, one = false) {
     if (known !== !!pointed) answerAll();
     if (!pointed || !pair || one) return; // on a tablet its picture hangs nowhere
     const reading = packTurn(t, pointed);
-    for (const v of watching()) shared.turn.send(reading, v.id);
+    for (const v of seeing()) shared.turn.send(reading, v.id);
   }
 
-  /** A headset's two front cameras, and its microphone; or only the left one. */
-  async function startPair() {
-    drawStart(true);
+  // --- a headset's own cameras, and its wearer's voice
+
+  /** What is to be sent, once started. @returns {import('./ways.js').Both} */
+  const ticked = () => (one ? { picture: true, sound: false } : { picture: eyes.checked, sound: microphone.checked });
+  /** Whether the wearer's voice, or this device's sound, is on. */
+  const speaks = () => !!sound?.getAudioTracks().some((track) => track.enabled);
+  /** Lets the sound through only while it's ticked. It may have been changed while the browser asked for the microphone. */
+  const letSpeak = () => sound?.getAudioTracks().forEach((track) => (track.enabled = microphone.checked));
+
+  /** For whoever is in VR, where this page can't be read. @param {string} what */
+  function failed(what) {
+    trouble = what;
+    clearTimeout(forgets);
+    forgets = window.setTimeout(() => (trouble = ''), TROUBLE_MS);
+  }
+
+  /** Its two front cameras, or only the left one. Whether they started; if not, the page says why. */
+  async function openEyes() {
     say(`Starting your ${CAMERAS}…`);
-    /** @type {MediaStream|null} */
-    let heard = null;
-    let silent = '';
-    if ($('microphone').checked && !one) {
-      try {
-        heard = await navigator.mediaDevices.getUserMedia({ audio: VOICE });
-      } catch {
-        $('microphone').checked = false;
-        silent = SILENT;
-      }
-    }
     try {
-      pair = await openPairCamera({ one, onEnd: (err) => pair && stop(whyNoPair(err)) });
+      pair = await openPairCamera({ one, onEnd: lostEyes });
     } catch (err) {
       console.warn('telep: the headset’s cameras did not start', err);
-      for (const track of heard?.getTracks() ?? []) track.stop();
-      trouble = true;
-      setTimeout(() => (trouble = false), TROUBLE_MS);
+      failed(CAMERAS);
       say(whyNoPair(err));
-      drawStart();
-      return;
-    }
-    if (one && !watching().length) { // they have thought better of it meanwhile
-      pair.close();
-      pair = null;
-      drawStart();
-      return draw();
+      return false;
     }
     mm = pair.mm;
     usePicture(pair.track);
-    sound = heard;
-    join();
     small = window.setInterval(() => pair && document.visibilityState === 'visible' && pointed === null && pair.show($('small').getContext('2d')), SMALL_MS);
+    return true;
+  }
+  function closeEyes() {
+    clearInterval(small);
+    pair?.close();
+    pair = null;
+    for (const track of picture?.getTracks() ?? []) track.stop();
+    picture = null;
+    $('gave').textContent = '';
+  }
+  /** The browser took the cameras away for good. The voice stays. @param {unknown} err */
+  function lostEyes(err) {
+    if (!pair) return;
+    if (!sound) return void stop(whyNoPair(err));
+    eyes.checked = false; // for now: ticked again, they are asked for again
+    leaveOut('picture');
+    closeEyes();
+    drawStart();
+    draw();
+    say(whyNoPair(err));
+  }
+
+  /** Starts what is ticked. */
+  async function startPair() {
+    const { picture: sees, sound: speaking } = ticked();
+    if (!sees && !speaking) return;
+    drawStart(true);
+    let silent = '';
+    if (speaking) {
+      try {
+        sound = await navigator.mediaDevices.getUserMedia({ audio: VOICE });
+      } catch {
+        microphone.checked = false;
+        silent = SILENT;
+      }
+    }
+    if (sees ? !(await openEyes()) : !sound) {
+      // The cameras are what it's for, and the page has said what to do about them.
+      for (const track of sound?.getTracks() ?? []) track.stop();
+      sound = null;
+      if (!sees) {
+        failed('microphone');
+        say(NO_MICROPHONE);
+      }
+      return drawStart();
+    }
+    if (one && !watching().length) { // they have thought better of it meanwhile
+      closeEyes();
+      drawStart();
+      return draw();
+    }
+    letSpeak();
+    join();
     drawStart();
     draw(silent);
     keepAwake();
+  }
+
+  /** The cameras were ticked, or no longer, while something is being sent. The voice goes on by itself. */
+  async function changeEyes() {
+    if (!link) return drawStart();
+    if (eyes.checked) {
+      drawStart(true);
+      const opened = await openEyes();
+      if (!opened) eyes.checked = false; // as above
+      else if (!link || !eyes.checked) closeEyes(); // thought better of it meanwhile
+      else for (const v of watching()) send(v, 'picture');
+      drawStart();
+      answerAll();
+      if (!opened) return drawViewers(); // the page says why
+    } else {
+      leaveOut('picture');
+      closeEyes();
+      drawStart();
+      answerAll();
+    }
+    draw();
+  }
+
+  /** From the menu in VR: one of the two, by itself, also when nothing was started yet. @param {any} tick */
+  function press(tick) {
+    if (starting) return;
+    if (link) return tick.click();
+    // The other one shows there as off, and stays so. That was no choice, so it isn't kept.
+    for (const it of [eyes, microphone]) it.checked = it === tick;
+    keepChoice(store('localStorage'), tick.id, true);
+    startPair();
   }
 
   /** @param {boolean} [inDepth]  straight in 3D, without the ordinary camera */
@@ -319,6 +412,7 @@ export function open(code, shared = null, one = false) {
     const of = (kind) => tracks.filter((track) => track.kind === kind);
     usePicture(of('video')[0]);
     sound = of('audio').length ? new MediaStream(of('audio')) : null;
+    letSpeak();
     if (!inDepth) {
       await listCameras();
       await findLens();
@@ -334,7 +428,6 @@ export function open(code, shared = null, one = false) {
   /** @param {string} [why] */
   async function stop(why = 'The camera is off.') {
     clearInterval(timer);
-    clearInterval(small);
     removeEventListener('deviceorientation', onTurn);
     if (!shared) pointed = null;
     for (const v of viewers.values()) {
@@ -347,14 +440,12 @@ export function open(code, shared = null, one = false) {
     theirs?.clear();
     deep?.close();
     deep = null;
-    pair?.close();
-    pair = null;
     $('camera').classList.remove('deep');
     drawDeep();
-    for (const s of [picture, sound]) for (const track of s?.getTracks() ?? []) track.stop();
-    picture = sound = null;
+    closeEyes();
+    for (const track of sound?.getTracks() ?? []) track.stop();
+    sound = null;
     $('preview').srcObject = null;
-    $('gave').textContent = '';
     $('lens').hidden = true;
     drawStart();
     drawViewers();
@@ -371,13 +462,13 @@ export function open(code, shared = null, one = false) {
     // Here first, so that a device allowed just now gets this track and not the old one.
     usePicture(track);
     for (const v of watching()) {
-      for (const stream of v.sent) {
+      for (const stream of v.sent.values()) {
         if (!stream.getTracks().includes(old)) continue;
         stream.removeTrack(old);
         stream.addTrack(track);
       }
     }
-    await link.replace(old, track, watching().map((v) => v.id));
+    await link.replace(old, track, watching().filter((v) => v.sent.has('picture')).map((v) => v.id));
   }
 
   /** The ordinary camera, as chosen. AR may still be letting go of it. @returns {Promise<MediaStreamTrack>} */
@@ -484,11 +575,11 @@ export function open(code, shared = null, one = false) {
       mm = its;
       answerAll();
     }
-    if (!watching().length) return;
+    if (!seeing().length) return;
     // A device with a slow network gets fewer depths, and always the place.
-    const late = watching().some((v) => v.owed >= OWED);
+    const late = seeing().some((v) => v.owed >= OWED);
     const message = await pack(late ? { ...taken, grid: null } : taken);
-    for (const v of watching()) {
+    for (const v of seeing()) {
       v.owed++;
       link.depth.send(message, v.id).finally(() => v.owed--);
     }
@@ -497,7 +588,12 @@ export function open(code, shared = null, one = false) {
   /** What can be tapped to start and stop. @param {boolean} [busy] */
   function drawStart(busy = false) {
     for (const id of ['camera-toggle', 'depth-start']) $(id).disabled = busy;
-    $('camera-toggle').textContent = shared ? `${link ? 'Stop' : 'Start'} my ${CAMERAS}` : link ? 'Stop camera' : 'Start camera';
+    $('camera-toggle').textContent = one ? `${link ? 'Stop' : 'Start'} my ${CAMERAS}` : link ? 'Stop camera' : 'Start camera';
+    if (pairs) {
+      $('camera-toggle').textContent = startSays(ticked(), !!link);
+      $('camera-toggle').disabled = busy || !(eyes.checked || microphone.checked);
+      eyes.disabled = microphone.disabled = busy;
+    }
     starting = busy;
     $('camera').classList.toggle('live', !!link);
     $('depth-start').hidden = !!link || !hasDepth || !!shared;
@@ -519,22 +615,30 @@ export function open(code, shared = null, one = false) {
       : 'It is sent in 3D.');
   }
 
+  /** The microphone was ticked, or no longer. Off, it stays the page's, but nothing of it is sent, not even silence. */
   async function changeMicrophone() {
-    const on = $('microphone').checked;
-    if (!link) return;
-    if (sound) {
-      for (const track of sound.getAudioTracks()) track.enabled = on;
-    } else if (on) {
+    if (link && microphone.checked && !sound && !asksToHear) {
+      asksToHear = true; // once: what is ticked by the time it's answered counts
+      const its = link;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE });
-        if (!link) return stream.getTracks().forEach((t) => t.stop());
-        sound = stream;
-        for (const v of watching()) send(v, 'sound');
+        if (link !== its || sound) stream.getTracks().forEach((t) => t.stop()); // stopped meanwhile
+        else sound = stream;
       } catch {
-        $('microphone').checked = false;
-        say('The microphone didn’t start. Check that this page may use it.');
+        microphone.checked = false;
+        failed('microphone');
+        if (pairs) drawStart(starting);
+        return say(NO_MICROPHONE);
+      } finally {
+        asksToHear = false;
       }
     }
+    letSpeak();
+    if (pairs) drawStart(starting);
+    if (!link) return;
+    flowAll();
+    answerAll();
+    draw();
   }
 
   // --- who is watching
@@ -558,7 +662,7 @@ export function open(code, shared = null, one = false) {
   /** Who asks, who has seen enough or leaves, and whose voice comes. @param {ReturnType<typeof connect>} by @param {() => boolean} over */
   function listen(by, over) {
     by.watch.on((data, peer) => {
-      const { key, eyes, done, state } = /** @type {any} */ (data ?? {});
+      const { key, eyes: hasEyes, done, state } = /** @type {any} */ (data ?? {});
       if (over()) return;
       if (state) theirs?.told(peer.peerId, data);
       if (!isKey(key)) return;
@@ -568,11 +672,19 @@ export function open(code, shared = null, one = false) {
         takeBack(v);
         return leaves(v);
       }
+      const wants = wantedBy(data);
       if (!v) {
         // Of a headset that watches a tablet, the wearer is asked every time: until then the camera is off.
-        v = { id: peer.peerId, name: peer.name ?? 'A device', key, state: !one && allowed.has(key) ? 'allowed' : 'asking', meter: createMeter('sending'), numbers: null, sent: [], voice: null, owed: 0, eyes: !!eyes };
+        v = { id: peer.peerId, name: peer.name ?? 'A device', key, state: !one && allowed.has(key) ? 'allowed' : 'asking', meter: createMeter('sending'), numbers: null, wants, sent: new Map(), voice: null, owed: 0, eyes: !!hasEyes };
         viewers.set(v.id, v);
         if (v.state === 'allowed') give(v);
+        draw();
+      } else if (KINDS.some((kind) => wants[kind] !== v.wants[kind])) {
+        v.wants = wants;
+        if (v.state === 'allowed') {
+          if (wants.picture) tellTurn([v]);
+          flow(v);
+        }
         draw();
       }
       answer(v);
@@ -580,7 +692,7 @@ export function open(code, shared = null, one = false) {
     by.session.on('leave', (peer) => {
       const v = viewers.get(peer.peerId);
       if (over() || !v) return;
-      v.sent = [];
+      v.sent = new Map();
       theirs?.gone(v.id, true);
       leaves(v);
     });
@@ -592,7 +704,7 @@ export function open(code, shared = null, one = false) {
       hush(v);
       v.voice = new Audio();
       v.voice.srcObject = stream;
-      v.voice.muted = !$('hear').checked;
+      v.voice.muted = !hear.checked;
       v.voice.play().catch(() => say('Tap the page to hear the headset.'));
     });
   }
@@ -609,42 +721,70 @@ export function open(code, shared = null, one = false) {
     if (one && link && !watching().length) stop(OFF);
   }
 
-  /** The picture and the sound, to a device allowed. @param {Viewer} v */
+  /** The picture and the sound, as far as it wants them, to a device allowed. @param {Viewer} v */
   async function give(v) {
-    const sent = (v.sent = []);
+    const sent = (v.sent = new Map());
     if (v.eyes) theirs?.watches(v.id);
-    tellTurn([v]);
+    if (v.wants.picture) tellTurn([v]);
     await send(v, 'picture', sent);
     await send(v, 'sound', sent);
   }
 
   /**
-   * Sends one of them. Each time as a stream of its own, since Trystero takes one it has carried
-   * before for the one already there: stopped and allowed again at once, a device would get nothing.
-   * @param {Viewer} v @param {'picture'|'sound'} kind @param {MediaStream[]} [sent]
+   * Sends one of them, unless it was sent or isn't wanted. Each time as a stream of its own, since Trystero takes one
+   * it has carried before for the one already there: stopped and allowed again at once, a device would get nothing.
+   * @param {Viewer} v @param {'picture'|'sound'} kind @param {Viewer['sent']} [sent]
    */
   async function send(v, kind, sent = v.sent) {
     const from = kind === 'picture' ? picture : sound;
-    if (!from || !link || v.sent !== sent) return;
+    if (!from || !link || v.state !== 'allowed' || !v.wants[kind] || v.sent !== sent || sent.has(kind)) return;
+    if (kind === 'sound' && !speaks()) return; // it's sent once there is something to hear
     const stream = new MediaStream(from.getTracks());
-    sent.push(stream);
+    sent.set(kind, stream);
     try {
       await link.send(stream, v.id, kind);
     } catch (err) {
       console.warn('telep: the device left while this was being sent', err);
     }
-    if (v.sent !== sent) link?.unsend(stream, v.id); // sent away while it was on its way
+    if (v.sent !== sent || sent.get(kind) !== stream) link?.unsend(stream, v.id); // taken back while it was on its way
   }
 
-  /** Stops sending to a device. @param {Viewer} v */
-  function takeBack(v) {
-    for (const stream of v.sent) link?.unsend(stream, v.id);
-    v.sent = [];
+  /** Stops sending to a device: one of the two, or all. @param {Viewer} v @param {'picture'|'sound'} [only] */
+  function takeBack(v, only) {
+    for (const [kind, stream] of v.sent) {
+      if (only && kind !== only) continue;
+      link?.unsend(stream, v.id);
+      v.sent.delete(kind);
+    }
+    if (!only) v.sent = new Map();
   }
+  /** Stops sending one of the two to anyone. @param {'picture'|'sound'} kind */
+  const leaveOut = (kind) => viewers.forEach((v) => takeBack(v, kind));
 
-  /** `pair`: the picture is one for each eye, side by side. `points`: false while a headset doesn't know which way it does. @param {Viewer} v */
+  /**
+   * Lets a device have what it wants and what is on here, and holds back the rest. What it hasn't had yet is sent only
+   * now. Held back, a stream stays agreed on, but nothing of it is coded or sent.
+   * @param {Viewer} v
+   */
+  async function flow(v) {
+    for (const kind of KINDS) send(v, kind);
+    const track = picture?.getVideoTracks()[0];
+    const codecs = $('codec').value ? [$('codec').value] : pair ? PAIR_CODECS : [];
+    try {
+      for (const sender of link?.connection(v.id)?.getSenders() ?? []) {
+        if (!sender.track) continue;
+        if (sender.track === track) await tune(sender, v.wants.picture, Number($('rate').value), codecs);
+        else if (sound?.getTracks().includes(sender.track)) await hold(sender, v.wants.sound && speaks());
+      }
+    } catch (err) {
+      console.warn('telep: a stream could not be changed', err); // it's tried again within a second
+    }
+  }
+  const flowAll = () => watching().forEach(flow);
+
+  /** `on`, `sound`: the camera is on, the microphone is. `pair`: the picture is one for each eye, side by side. `points`: false while a headset doesn't know which way it does. @param {Viewer} v */
   const answer = (v) =>
-    (link ?? shared)?.watch.send({ state: v.state, mm, front, on: picture?.getVideoTracks()[0]?.readyState === 'live', deep: !!deep, placed: knows.placed, ...(shared && { pair: !one, points: pointed !== null }) }, v.id);
+    (link ?? shared)?.watch.send({ state: v.state, mm, front, on: picture?.getVideoTracks()[0]?.readyState === 'live', sound: speaks(), deep: !!deep, placed: knows.placed, ...(shared && { pair: !one, points: pointed !== null }) }, v.id);
   const answerAll = () => viewers.forEach(answer);
 
   /** Yes is remembered; no takes that back, so a device sent away has to ask again.
@@ -685,9 +825,12 @@ export function open(code, shared = null, one = false) {
         $('camera').hidden = !viewers.size;
         $('camera-toggle').hidden = !n;
       }
-      if (asks) say(`${asks.name} wants to see what you see.` + more);
+      if (asks) say(`${asks.name} ${STATES.asking}.` + more);
       else if (one) !starting && !trouble && say(link ? `Your camera is on, and ${watching().map((v) => v.name).join(' and ')} can see what you see.` : OFF);
-      else if (link) say((n ? 'Your cameras are on, and the other one sees what you see.' : 'Your cameras are on. On the other headset, open this page, enter the code and choose “Two headsets”.') + more);
+      else if (link) {
+        const some = (kind) => watching().some((v) => v.wants[kind]);
+        say(sendingSays({ picture: !!pair, sound: speaks() }, n ? { picture: some('picture'), sound: some('sound') } : null) + more);
+      } else if (!starting && !trouble) say(OFF);
       drawViewers();
       mine.changed();
       return;
@@ -699,8 +842,13 @@ export function open(code, shared = null, one = false) {
     drawViewers();
   }
 
-  const STATES = shared ? { asking: 'wants to see what you see', allowed: 'may see what you see', refused: 'was turned down' } : { asking: 'wants to watch', allowed: 'is watching', refused: 'was turned down' };
+  const STATES =
+    pairs ? { asking: 'wants to see what you see, and to hear you', allowed: 'may see what you see, and hear you', refused: 'was turned down' }
+    : one ? { asking: 'wants to see what you see', allowed: 'may see what you see', refused: 'was turned down' }
+    : { asking: 'wants to watch', allowed: 'is watching', refused: 'was turned down' };
   const asking = () => [...viewers.values()].find((v) => v.state === 'asking') ?? null;
+  /** Of the picture, while it is sent. @param {Viewer} v */
+  const numbersOf = (v) => (picture && v.wants.picture ? describeSending(v.numbers) : '');
   function drawViewers() {
     // Whoever is waiting for an answer comes first.
     const rows = [...viewers.values()].sort((a, b) => Number(b.state === 'asking') - Number(a.state === 'asking'));
@@ -721,10 +869,13 @@ export function open(code, shared = null, one = false) {
         buttons.className = 'row';
         if (v.state !== 'allowed') buttons.append(button('Allow', true));
         if (v.state !== 'refused') buttons.append(button(v.state === 'asking' ? 'Turn down' : 'Stop sending', false));
+        const off = document.createElement('p');
+        off.className = 'muted';
+        off.textContent = v.state === 'allowed' ? turnedOff(v.wants, pairs ? 'your' : 'the') : '';
         const numbers = document.createElement('pre');
         numbers.dataset.id = v.id;
-        numbers.textContent = describeSending(v.numbers);
-        row.append(words, buttons, numbers);
+        numbers.textContent = numbersOf(v);
+        row.append(words, off, buttons, numbers);
         return row;
       }),
     );
@@ -739,15 +890,13 @@ export function open(code, shared = null, one = false) {
     for (const v of watching()) {
       const pc = link?.connection(v.id);
       if (!pc) continue;
+      await flow(v);
       try {
-        const track = picture?.getVideoTracks()[0];
-        const sender = pc.getSenders().find((s) => s.track && s.track === track);
-        if (sender) await tune(sender, Number($('rate').value), $('codec').value ? [$('codec').value] : pair ? PAIR_CODECS : []);
         v.numbers = v.meter((await pc.getStats()).values());
       } catch (err) {
         console.warn('telep: the numbers could not be read', err);
       }
-      for (const pre of $('viewers').querySelectorAll('pre')) if (pre.dataset.id === v.id) pre.textContent = describeSending(v.numbers);
+      for (const pre of $('viewers').querySelectorAll('pre')) if (pre.dataset.id === v.id) pre.textContent = numbersOf(v);
     }
   }
 
@@ -776,8 +925,14 @@ export function open(code, shared = null, one = false) {
   $('camera-list').onchange = changeCamera;
   $('picture').onchange = changeCamera;
   $('depth-toggle').onclick = () => change(deep ? toCamera : toDepth);
-  $('microphone').onchange = changeMicrophone;
-  $('hear').onchange = () => viewers.forEach((v) => v.voice && (v.voice.muted = !$('hear').checked));
+  if (pairs)
+    for (const [tick, change] of [[eyes, changeEyes], [microphone, changeMicrophone]])
+      tick.onchange = () => {
+        keepChoice(store('localStorage'), tick.id, tick.checked);
+        change();
+      };
+  else if (!one) $('microphone').onchange = changeMicrophone;
+  hear.addEventListener('change', () => viewers.forEach((v) => v.voice && (v.voice.muted = !hear.checked)));
   // Changed by hand, it's kept for this camera. The field is left as it is: someone is typing in it.
   $('lens-mm').oninput = () => {
     const entered = readLens($('lens-mm').value);
@@ -796,9 +951,11 @@ export function open(code, shared = null, one = false) {
   };
   addEventListener('pagehide', () => link && stop());
   const CAMERAS = one ? 'camera' : 'cameras';
-  const OFF = one ? 'Your camera is off.' : shared ? 'Your cameras are off.' : 'The camera is off.';
+  const OFF = one ? 'Your camera is off.' : shared ? 'Your cameras and your microphone are off.' : 'The camera is off.';
   let starting = false;
-  let trouble = false;
+  let trouble = '';
+  let forgets = 0; // the timer for that
+  let asksToHear = false;
   /** @type {Mine} */
   const mine = {
     pairs: !one,
@@ -809,16 +966,16 @@ export function open(code, shared = null, one = false) {
       return trouble;
     },
     get on() {
-      return !!link;
+      return !!link && !!pair;
     },
     get busy() {
-      return starting;
+      return starting && ticked().picture;
     },
-    flip: () => $('camera-toggle').click(),
+    flip: () => (one ? $('camera-toggle').click() : press(eyes)),
     get microphone() {
-      return $('microphone').checked;
+      return !!link && speaks();
     },
-    flipMicrophone: () => $('microphone').click(),
+    flipMicrophone: () => press(microphone),
     get asking() {
       return asking();
     },
@@ -854,19 +1011,30 @@ export function open(code, shared = null, one = false) {
  * When the network is short, the picture keeps its size and comes less often. Chrome's own way is a
  * smaller picture, which had not grown back 9 s after the network had; kept, it was back in 2 s.
  * @param {RTCRtpSender} sender
+ * @param {boolean} on  whether anything is sent at all
  * @param {number} mbps
  * @param {string[]} codecNames  the first of them that both have; none for the browser's choice
  */
-async function tune(sender, mbps, codecNames) {
+async function tune(sender, on, mbps, codecNames) {
   const parameters = sender.getParameters();
   const encoding = /** @type {any} */ (parameters.encodings?.[0]);
   if (!encoding || !parameters.codecs?.length) return;
   const mime = (c) => c?.mimeType.toLowerCase() ?? '';
   const codec = codecNames.map((name) => parameters.codecs.find((c) => mime(c) === `video/${name}`.toLowerCase())).find((c) => c);
-  if (encoding.maxBitrate === mbps * 1e6 && mime(encoding.codec) === mime(codec)) return;
+  if (encoding.maxBitrate === mbps * 1e6 && mime(encoding.codec) === mime(codec) && (encoding.active ?? true) === on) return;
   encoding.maxBitrate = mbps * 1e6;
+  encoding.active = on;
   /** @type {any} */ (parameters).degradationPreference = 'maintain-resolution';
   if (codec) encoding.codec = codec;
   else delete encoding.codec;
+  await sender.setParameters(parameters);
+}
+
+/** Lets a sound go on, or holds it back. @param {RTCRtpSender} sender @param {boolean} on */
+async function hold(sender, on) {
+  const parameters = sender.getParameters();
+  const encoding = parameters.encodings?.[0];
+  if (!encoding || (encoding.active ?? true) === on) return;
+  encoding.active = on;
   await sender.setParameters(parameters);
 }

@@ -7,9 +7,11 @@ import { Panel, UI } from 'common/panel.js';
 import { heading, level } from './turns.js';
 
 const WIDTH = 0.62; // m
-const HEIGHT = 0.54;
+const HEIGHT = 0.6;
 const AWAY = 0.8;
 const BELOW = 0.16; // the eyes
+/** What the page's button is called that shows you your own room, without the other one's picture. */
+export const OWN_ROOM = 'Show my own room';
 /** How far up or down it goes with where you look, radians: no farther down, where your hands are. */
 const TIP = 0.26;
 
@@ -28,7 +30,9 @@ const TIP = 0.26;
  * @property {string} sizeSays
  * @property {number} distance
  * @property {string} distanceSays
- * @property {boolean} sound
+ * @property {boolean} picture  the other one's is wanted, and there may be one to place
+ * @property {boolean} ownRoom  you see your own room around you, and not only the dark
+ * @property {boolean} sound  theirs is
  * @property {number} volume  0 to 1
  * @property {boolean} talk
  * @property {boolean} mayTalk  the microphone was allowed before, so nothing has to be asked in here
@@ -51,6 +55,7 @@ const TIP = 0.26;
  * @property {(place: number) => void} size
  * @property {(place: number) => void} distance
  * @property {(place: number) => void} volume
+ * @property {() => void} picture
  * @property {() => void} sound
  * @property {() => void} talk
  * @property {() => void} mine
@@ -81,8 +86,10 @@ export function createMenu(act) {
     panel.add({ type: 'text', id: `${id}Says`, x: pad, y, w: 270, h: 60, text: 'Volume', size: 26, valign: 'middle', maxLines: 1 });
     panel.add({ type: 'slider', id, x: 320, y, w: panel.w - 320 - pad, h: 60, value: 0, onClick: (place) => act[id](place) });
   }
-  row(458, [['sound', '', act.sound], ['talk', '', act.talk], ['mine', '', act.mine]]);
-  row(546, [['usual', '', act.usual], ['numbers', 'Numbers', act.numbers], ['leave', 'Leave', act.leave], ['close', 'Close', () => (menu.open = false)]]);
+  // What comes from the other one, and below it what goes there: each picture on the left, each voice on the right.
+  row(458, [['picture', '', act.picture], ['sound', '', act.sound]]);
+  row(542, [['mine', '', act.mine], ['talk', '', act.talk]]);
+  row(626, [['usual', '', act.usual], ['numbers', 'Numbers', act.numbers], ['leave', 'Leave', act.leave], ['close', 'Close', () => (menu.open = false)]]);
   panel.mesh.position.set(0, -BELOW, -AWAY);
   panel.mesh.rotation.x = -Math.atan2(BELOW, AWAY);
   const group = new THREE.Group();
@@ -130,23 +137,25 @@ export function createMenu(act) {
       const onOff = (yes) => (yes ? 'on' : 'off');
       panel.set('status', { text: s.status.replace(/\s*\n\s*/g, ' ') });
       const n = s.sendsDeep ? 3 : 2;
-      // A pinned picture does neither, but they are as you left them for when it's back.
-      panel.set('move', { label: `${n > 2 ? 'With me' : 'Moves with me'}: ${onOff(s.move)}`, active: s.move && !pinned, disabled: pinned, ...place(0, n) });
-      panel.set('lock', { label: `Locked view: ${onOff(s.lock)}`, active: s.lock && !pinned, disabled: pinned, ...place(1, n) });
-      panel.set('deep', { label: `3D: ${onOff(s.deep)}`, active: s.deep, hidden: !s.sendsDeep, ...place(2, 3) });
-      panel.set('pin', { label: pinned ? 'Back around me' : 'Pin to a spot…' });
-      panel.set('front', { disabled: pinned });
-      panel.set('stay', { label: `Stay in front: ${onOff(s.stay)}`, active: s.stay && !pinned, disabled: pinned });
-      panel.set('size', { value: s.size, hidden: s.inScene });
-      panel.set('sizeSays', { text: s.inScene ? 'In 3D, everything is as large and as far as it is.' : `Size: ${s.sizeSays}`, w: s.inScene ? full : 270 });
-      panel.set('distance', { value: s.distance, hidden: pinned || s.inScene });
-      panel.set('distanceSays', { text: pinned ? 'To move it, point at it and hold on.' : `Distance: ${s.distanceSays}`, w: pinned ? full : 270, hidden: s.inScene });
+      // A pinned picture does neither, nor does none, but they are as you left them for when it's back.
+      const still = pinned || !s.picture;
+      panel.set('move', { label: `${n > 2 ? 'With me' : 'Moves with me'}: ${onOff(s.move)}`, active: s.move && !still, disabled: still, ...place(0, n) });
+      panel.set('lock', { label: `Locked view: ${onOff(s.lock)}`, active: s.lock && !still, disabled: still, ...place(1, n) });
+      panel.set('deep', { label: `3D: ${onOff(s.deep)}`, active: s.deep && s.picture, disabled: !s.picture, hidden: !s.sendsDeep, ...place(2, 3) });
+      panel.set('pin', { label: pinned ? 'Back around me' : 'Pin to a spot…', disabled: !pinned && !s.picture });
+      panel.set('front', { disabled: still });
+      panel.set('stay', { label: `Stay in front: ${onOff(s.stay)}`, active: s.stay && !still, disabled: still });
+      const says = !s.picture ? (s.ownRoom ? 'The picture is off, so there’s nothing to place.' : `To see your own room, leave, and then choose “${OWN_ROOM}” on the page.`) : s.inScene ? 'In 3D, everything is as large and as far as it is.' : '';
+      panel.set('size', { value: s.size, hidden: !!says });
+      panel.set('sizeSays', { text: says || `Size: ${s.sizeSays}`, ...(says ? { w: full, h: 128, maxLines: 2 } : { w: 270, h: 60, maxLines: 1 }) });
+      panel.set('distance', { value: s.distance, hidden: pinned || !!says });
+      panel.set('distanceSays', { text: pinned ? 'To move it, point at it and hold on.' : `Distance: ${s.distanceSays}`, w: pinned ? full : 270, hidden: !!says });
       panel.set('volume', { value: s.volume });
-      const m = s.mine ? 3 : 2;
-      panel.set('sound', { label: `Sound: ${onOff(s.sound)}`, active: s.sound, ...place(0, m) });
-      panel.set('talk', { label: s.pairs ? `My voice: ${onOff(s.talk)}` : s.mayTalk ? `Talk back: ${onOff(s.talk)}` : 'Talk back: on the page', active: s.talk, disabled: !s.mayTalk, ...place(1, m) });
-      panel.set('mine', { label: `${s.pairs ? 'My cameras' : 'My camera'}: ${s.mine === 'busy' ? '…' : s.mine}`, active: s.mine === 'on', disabled: s.mine === 'busy', hidden: !s.mine, ...place(2, 3) });
-      panel.set('usual', { label: pinned ? '60 cm' : 'Life-size', disabled: s.inScene });
+      panel.set('picture', { label: `${s.pairs ? 'Their picture' : 'Picture'}: ${onOff(s.picture)}`, active: s.picture });
+      panel.set('sound', { label: `${s.pairs ? 'Their voice' : 'Sound'}: ${onOff(s.sound)}`, active: s.sound });
+      panel.set('mine', { label: `${s.pairs ? 'My cameras' : 'My camera'}: ${s.mine === 'busy' ? '…' : s.mine}`, active: s.mine === 'on', disabled: s.mine === 'busy', hidden: !s.mine });
+      panel.set('talk', { label: s.pairs ? `My voice: ${onOff(s.talk)}` : s.mayTalk ? `Talk back: ${onOff(s.talk)}` : 'Talk back: on the page', active: s.talk, disabled: !s.mayTalk, ...(s.mine ? place(1, 2) : place(0, 1)) });
+      panel.set('usual', { label: pinned ? '60 cm' : 'Life-size', disabled: s.inScene || !s.picture });
       panel.set('numbers', { active: s.numbers });
     },
     /** Each frame: drawn again only when something on them changed. */
@@ -155,8 +164,8 @@ export function createMenu(act) {
       if (opener.visible) opener.update();
       if (asks.visible) asks.update();
     },
-    /** Who wants to see through this headset. @param {string} name */
-    ask: (name) => void asks.set('who', { text: `${name} wants to see what you see.` }),
+    /** Who wants to see through this headset. @param {string} name @param {boolean} hears  and to hear its wearer */
+    ask: (name, hears) => void asks.set('who', { text: `${name} wants to see what you see${hears ? ', and to hear you' : ''}.` }),
   };
   return menu;
 }
