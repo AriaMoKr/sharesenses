@@ -183,15 +183,16 @@ told to go past the warning (2026-12-29).
 
 ### Anywhere, on GitLab Pages
 
-With every push to `main`, GitLab runs `.gitlab-ci.yml`: it installs, tests, and publishes `public/`. The page is
-then at <https://ariamokr.gitlab.io/sharesenses/>, which leads on to an address of its own, so that what a browser
-allows there holds for no other page. The devices need neither this computer nor its certificate then, and can be in
-different places, as far as [their networks let them](#limits).
+The page is at <https://ariamokr.gitlab.io/sharesenses/>. With every push to `main`, GitLab runs `.gitlab-ci.yml`,
+which installs, tests, and publishes `public/` there. The devices need neither this computer nor its certificate
+then, and can be in different places, as far as [their networks let them](#limits).
 
 - **Who may open it** is set on GitLab, in the project's **Settings → General → Visibility, project features,
   permissions**, under **Pages**. At first that's only the project's members, who have to sign in on each device.
-  **Everyone** opens it to anyone with the address. The repository stays private either way, and a camera still
+  Here it's **Everyone**, so anyone with the address. The repository stays private either way, and a camera still
   takes the code and an **Allow**.
+- **Its address** has the project's name with **Use unique domain** turned off, under **Deploy → Pages**. Else GitLab
+  makes one up from the name the project began with. What a browser allows holds for all of `ariamokr.gitlab.io`.
 - A browser keeps its permissions, and whom it allowed, by address. So each device asks once more there.
 
 GitHub would publish the page of a private repository only on a paid plan.
