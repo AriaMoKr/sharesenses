@@ -15,7 +15,7 @@ First tried on a Galaxy Tab S7 and a Quest 3 on 2026-12-27: see [What we've foun
 
 ## Trying it
 
-The page is online, and needs nothing installed: <https://ariamokr.gitlab.io/sharesenses/>. To begin with, have both
+The page is online, and needs nothing installed: <https://ariamokr.github.io/sharesenses/>. To begin with, have both
 devices on the same Wi-Fi.
 
 1. **On the tablet**, open it in Chrome, choose **This is the camera**, then **Start camera**. It shows a code.
@@ -27,8 +27,8 @@ devices on the same Wi-Fi.
 
 Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
 
-A Quest 3 and a Tab S7 have run it from there, and it worked (2026-12-29). They can be in different places, too, as far
-as [their networks let them](#limits). To run it from a computer of your own instead, see
+A Quest 3 and a Tab S7 have run it, and it worked (2026-12-29, from [the same page on GitLab](#how-it-gets-online)). They
+can be in different places, too, as far as [their networks let them](#limits). To run it from a computer of your own instead, see
 [Running it yourself](#running-it-yourself).
 
 ## Ways to use it
@@ -490,15 +490,20 @@ In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 
 ### How it gets online
 
-With every push to `main`, GitLab runs `.gitlab-ci.yml`, which installs, tests, and publishes `public/` on GitLab
-Pages. (GitHub would publish the page of a private repository only on a paid plan.) Two settings there matter:
+With every push to `main`, the page is installed, tested, and `public/` published as it is, in two places. They are the
+same, and devices find each other from either.
 
-- **Who may open it**, in the project's **Settings → General → Visibility, project features, permissions**, under
-  **Pages**. At first that's only the project's members, who have to sign in on each device. Here it's **Everyone**, so
-  anyone with the address. The repository stays private either way, and a camera still takes the code and an **Allow**.
-- **Its address**, under **Deploy → Pages**: it has the project's name with **Use unique domain** turned off. Else
-  GitLab makes one up from the name the project began with. What a browser allows holds for all of
-  `ariamokr.gitlab.io`.
+- **<https://ariamokr.github.io/sharesenses/>**, by GitHub: `.github/workflows/pages.yml` does it through the sites' own
+  [workflow](https://github.com/AriaMoKr/common/blob/v0.8.4/.github/workflows/pages.yml). It takes one setting there:
+  **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+- **<https://ariamokr.gitlab.io/sharesenses/>**, by GitLab, from a private copy of this repository: `.gitlab-ci.yml` does
+  it. Two settings there matter. Who may open it is under **Settings → General → Visibility, project features,
+  permissions → Pages**: at first only the project's members, and here **Everyone**. And under **Deploy → Pages**, with
+  **Use unique domain** turned off, its address has the project's name.
+
+A browser keeps its choices, and whom it allowed, by address: at the other one, each device asks once more. And what it
+allows holds for all of `ariamokr.github.io`, or `ariamokr.gitlab.io`. Whoever opens the page still gets no camera without
+the code and an **Allow**.
 
 ### From this computer
 

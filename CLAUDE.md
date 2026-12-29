@@ -82,8 +82,9 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   who is watched, a place by their cameras, and whether it's still held.
 - `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly. `tools/made-up-quest.js`: a Quest's
   cameras, likewise; `furnished`, everything has a grain, and `hit` tells where a ray ends. `tools/echo.js`: a headset that sends back what it gets, for the e2e and `tools/partner.mjs`.
-- `.gitlab-ci.yml` publishes `public/` on GitLab Pages with every push to `main`: a push to GitLab puts the page online, for
-  whoever may open it by the project's settings.
+- `.github/workflows/pages.yml` (through common's workflow) and `.gitlab-ci.yml` publish `public/` with every push to `main`,
+  on GitHub Pages and on GitLab Pages: a push to either puts the page online there. The repository is public on GitHub and
+  private on GitLab.
 - `docs/`: the README's sketches. GitHub and GitLab show them as images, so each has its own card, its own colours for
   light and dark, and drawn arrowheads, and loads nothing (tested).
 

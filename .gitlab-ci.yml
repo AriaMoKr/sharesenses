@@ -1,6 +1,5 @@
-# Publishes public/ on GitLab Pages with every push to main. It does what the other sites' GitHub workflow does
-# (AriaMoKr/common's .github/workflows/pages.yml), but this repository is private, and GitHub publishes those only on
-# a paid plan. `npm ci` copies three.js, common, the shared session and Trystero into public/vendor/, the tests have
+# Publishes public/ on GitLab Pages with every push to main, as .github/workflows/pages.yml does on GitHub's.
+# `npm ci` copies three.js, common, the shared session and Trystero into public/vendor/, the tests have
 # to pass, and public/ goes out as it is. Beside each file lies a packed one, which Pages sends instead: some 0.6 MB
 # in all rather than 2.8.
 #
