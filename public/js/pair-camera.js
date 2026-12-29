@@ -23,9 +23,6 @@ const ASK_MS = 700;
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Whether this is a headset whose browser can do it. */
-export const isPairDevice = () => /OculusBrowser/.test(navigator.userAgent) && !!Processor && !!Generator;
-
 /** Why the cameras didn't start, and what to do. @param {any} error */
 export const whyNoPair = (error) =>
   ['OverconstrainedError', 'NotFoundError'].includes(error?.name)

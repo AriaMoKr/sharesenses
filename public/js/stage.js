@@ -5,6 +5,8 @@
 // would be left behind. So the farther it goes, the more of the way to it you are taken along: at most
 // some 25 cm behind it. That goes by the camera's way alone, not by yours, so the scene doesn't slide while
 // you move and it doesn't; and if you carry it about yourself, you both go the same way, and it stays.
+//
+// With the view locked, the scene is turned about the camera as well (turns.js), so that what it sees is before you.
 import { turned } from './pin.js';
 import { heading, level } from './turns.js';
 
@@ -37,6 +39,14 @@ export function createStage() {
       goal = at.map((n, i) => n - off[i]);
       standing = { spot: goal, q };
       was = camera.at;
+    },
+    /** Turns it about the camera. @param {number[]} q @param {number[]} camera  where it is */
+    turn(q, camera) {
+      const from = turned(standing.q, camera);
+      const to = turned(q, camera);
+      const keep = (spot) => spot.map((n, i) => n + from[i] - to[i]);
+      goal = keep(goal);
+      standing = { spot: keep(standing.spot), q };
     },
     /**
      * Each time it is drawn.

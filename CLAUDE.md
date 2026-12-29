@@ -52,7 +52,7 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   (words in space): three.
 - `turns.js`, pure: which way the camera points. `pointing` (a deviceorientation event to a quaternion),
   `createTurns` (where it pointed at a time, from readings by the camera's clock), `createAim` (the
-  screen's own direction, lined up with it). `timing.js`, pure: how much earlier frames were taken than
+  screen's own direction, lined up with it, or locked before you). `timing.js`, pure: how much earlier frames were taken than
   they say, found by laying the picture's sliding over the sensor's turning.
 - `pin.js`, pure: which spot a pointer means, how a screen stands so that it faces you with the point you
   hold at your ray (`stand`), and where a pinned one goes when the headset recentres (`jumped`, `carry`).
@@ -99,6 +99,10 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   the picture swims. `captureTime` alone won't do: it leaves out the camera's own delay, and is off by a
   constant of tens of ms. `timing.js` finds the sum. The e2e's `swing()` measures it with a made-up
   camera; change nothing in this chain without it.
+- **Locked** (`createAim`'s `lock`), the picture stays before you but for 4.6° (`LEASH`): it goes with the camera at first and
+  glides back, so what trembles is the picture's place and not what is in it. That goes by the same timing as unlocked. In 3D
+  `stage.turn` turns the scene about the camera by the same, so the shader doesn't know of it: the page learns the camera's
+  place a frame or two late, but the way the scene is turned changes smoothly.
 - **In 3D a picture must be laid over its own depth and place**, and Chrome doesn't say which of the camera's
   pictures it shows. So each has its number written into it, and the shader reads it and looks the rest up:
   no timing, no reading back. The page itself learns the number a frame or two later (`relief.seen`), which is

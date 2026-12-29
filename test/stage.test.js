@@ -85,3 +85,14 @@ test('taken along smoothly, though the camera’s place comes in steps', () => {
   }
   assert.ok(most < 1.25 / 72, `${most * 72} m a second at most, for 1 m a second`);
 });
+
+test('turned with the camera, the scene goes round it, and the camera stays where it was', () => {
+  const stage = createStage();
+  stage.put(head, camera);
+  const q = times(level(1.1), [Math.sin(0.15), 0, 0, Math.cos(0.15)]);
+  stage.turn(q, camera.at);
+  nearAll(stage.standing.q, q);
+  nearAll(inRoom(stage, camera.at), head.at);
+  for (let i = 0; i < 60; i++) stage.go(head.at, camera.at, FRAME, true);
+  nearAll(inRoom(stage, camera.at), head.at);
+});

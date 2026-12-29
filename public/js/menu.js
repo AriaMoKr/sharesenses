@@ -18,7 +18,7 @@ const TIP = 0.26;
  * @typedef {object} MenuState
  * @property {string} status
  * @property {boolean} move
- * @property {boolean} turn
+ * @property {boolean} lock
  * @property {boolean} deep  in 3D, where the camera sends that
  * @property {boolean} sendsDeep  it does
  * @property {boolean} inScene  you're in the scene in 3D, where there's no size or distance to choose
@@ -40,7 +40,7 @@ const TIP = 0.26;
  * @typedef {object} MenuActions
  * @property {() => void} opened  it opened, and shows what it last did
  * @property {() => void} move
- * @property {() => void} turn
+ * @property {() => void} lock
  * @property {() => void} deep
  * @property {() => void} pin
  * @property {() => void} around
@@ -72,7 +72,7 @@ export function createMenu(act) {
   const row = (y, buttons) => buttons.forEach(([id, label, onClick], i) => panel.add({ type: 'button', id, ...place(i, buttons.length), y, h: 74, size: buttons.length > 2 ? 25 : 27, label, onClick }));
   let pinned = false;
   panel.add({ type: 'text', id: 'status', x: pad, y: 20, w: full, h: 34, text: '', size: 25, color: UI.muted, maxLines: 1 });
-  row(66, [['move', '', act.move], ['turn', '', act.turn], ['deep', '', act.deep]]);
+  row(66, [['move', '', act.move], ['lock', '', act.lock], ['deep', '', act.deep]]);
   row(154, [['pin', '', () => (pinned ? act.around() : act.pin())], ['front', 'Put it in front of me', act.front]]);
   for (const [id, y] of /** @type {const} */ ([['size', 246], ['distance', 314], ['volume', 382]])) {
     panel.add({ type: 'text', id: `${id}Says`, x: pad, y, w: 270, h: 60, text: 'Volume', size: 26, valign: 'middle', maxLines: 1 });
@@ -127,10 +127,9 @@ export function createMenu(act) {
       const onOff = (yes) => (yes ? 'on' : 'off');
       panel.set('status', { text: s.status.replace(/\s*\n\s*/g, ' ') });
       const n = s.sendsDeep ? 3 : 2;
-      // A pinned picture does neither, but they are as you left them for when it's back. A scene in 3D
-      // always stays where things are as the camera turns.
+      // A pinned picture does neither, but they are as you left them for when it's back.
       panel.set('move', { label: `${n > 2 ? 'With me' : 'Moves with me'}: ${onOff(s.move)}`, active: s.move && !pinned, disabled: pinned, ...place(0, n) });
-      panel.set('turn', { label: `${n > 2 ? 'Turns' : 'Turns with camera'}: ${onOff(s.turn || s.inScene)}`, active: (s.turn || s.inScene) && !pinned, disabled: pinned || s.inScene, ...place(1, n) });
+      panel.set('lock', { label: `Locked view: ${onOff(s.lock)}`, active: s.lock && !pinned, disabled: pinned, ...place(1, n) });
       panel.set('deep', { label: `3D: ${onOff(s.deep)}`, active: s.deep, hidden: !s.sendsDeep, ...place(2, 3) });
       panel.set('pin', { label: pinned ? 'Back around me' : 'Pin to a spot…' });
       panel.set('front', { disabled: pinned });

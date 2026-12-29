@@ -26,8 +26,7 @@ const end = async () => {
   await chrome.close();
   process.exit(0);
 };
-process.on('SIGINT', end);
-process.on('SIGTERM', end);
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, end); // Ctrl+C, or its window closed
 try {
   const page = await chrome.newPage();
   await page.send('Page.enable');
@@ -49,7 +48,11 @@ try {
       its ??= now.asking.page === 'both' ? now.asking.id : null;
       const yes = now.asking.id === its;
       await page.evaluate(`telepTest.mine.decide(${JSON.stringify(now.asking.id)}, ${yes})`);
-      console.log(yes ? `${now.asking.name} may see the echo.` : `Turned down ${now.asking.name}: only one headset gets the echo, its own.`);
+      console.log(
+        yes ? `${now.asking.name} may see the echo.`
+        : now.asking.page === 'both' ? `Turned down ${now.asking.name}: only one headset gets the echo, its own.`
+        : `Turned down ${now.asking.name}, which only looks on. On the headset, go back and choose “Two headsets”.`,
+      );
     }
     if (its && !now.here.includes(its)) its = null; // it left, and may come back under another id
     const words = /^Seeing/.test(now.status) ? `Echoing.\n  ${now.numbers.split('\n').slice(0, 2).join('\n  ')}` : now.status;

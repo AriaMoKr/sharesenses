@@ -1,17 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="290" viewBox="0 0 680 290" role="img" aria-labelledby="title about">
 <title id="title">Two headsets, through each other’s eyes</title>
-<desc id="about">On the left you stand by your table with your cup, on the right someone else by theirs with a cat on it, both wearing a Quest. You see their cat in depth before you, and they see your cup. Pictures and voices go both ways. Green is theirs, grey is yours.</desc>
+<desc id="about">On the left you sit in a wheelchair at your table with your cup, on the right someone else stands by theirs with a cat on it, both wearing a Quest. You see their cat in depth before you, and they see your cup. Pictures and voices go both ways. Green is theirs, grey is yours.</desc>
 <style>
 text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
 .ts { font-weight: 400; font-size: 12px; fill: #59636e; }
 .arr { stroke: #818b98; }
 .leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
 .card { fill: #fff; stroke: #d1d9e0; }
+.gap { stroke: #fff; }
 @media (prefers-color-scheme: dark) {
   text { fill: #f0f6fc; }
   .ts { fill: #9198a1; }
   .arr, .leader { stroke: #9198a1; }
   .card { fill: #0d1117; stroke: #3d444d; }
+  .gap { stroke: #0d1117; }
 }
 @keyframes wave { 0%, 100% { opacity: .35; } 30% { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
@@ -28,14 +30,16 @@ text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sa
 <path d="M40 250H262" stroke-width="1.5" opacity="0.5"/>
 <path d="M116 190H250M126 192V247M240 192V247" stroke-width="4" opacity="0.45"/>
 <g transform="translate(142 189) scale(1.1)"><path d="M-10 -15H10V-5Q10 -2 7 -2H-7Q-10 -2 -10 -5Z" fill="#878787" stroke-width="3"/><path d="M11 -13Q19 -13 17 -7Q15 -4 11 -5" stroke-width="3"/></g>
-<circle cx="74" cy="114" r="13" fill="#878787" stroke="none"/>
-<path d="M69 147V178" stroke-width="26"/><path d="M65 188L61 244M73 188L79 244" stroke-width="11"/><path d="M71 143L80 168L92 184" stroke-width="8"/></g>
-<g transform="rotate(14 74 114)"><path d="M62 111L85 114" stroke="#D85A30" stroke-width="4" fill="none"/><rect x="81" y="106" width="12" height="16" rx="4" fill="#D85A30"/></g>
-<g class="w i" stroke="#1D9E75" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M54 106a10 10 0 0 0 0 12"/><path d="M48 102a17 17 0 0 0 0 20"/><path d="M42 98a24 24 0 0 0 0 28"/></g>
-<g class="w" stroke="#878787" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M99 122a10 10 0 0 1 0 12"/><path d="M105 118a17 17 0 0 1 0 20"/><path d="M111 114a24 24 0 0 1 0 28"/></g>
+<path d="M38 179L46 181L50 219H93L101 246H115" stroke-width="4" opacity="0.6"/><circle cx="90" cy="244" r="4.5" stroke-width="3"/>
+<circle cx="68" cy="139" r="13" fill="#878787" stroke="none"/>
+<path d="M65 172V199" stroke-width="26"/><path d="M66 208H97" stroke-width="14"/><path d="M98 209L103 235" stroke-width="11"/><path d="M104 239H112" stroke-width="8"/><path d="M67 168L81 186L107 183" stroke-width="8"/>
+<path class="gap" d="M39.5 225.5a22.5 22.5 0 0 1 45 0" stroke-width="8"/><circle cx="62" cy="225.5" r="22.5" stroke-width="3.5"/><circle class="gap" cx="62" cy="225.5" r="4" stroke-width="3"/><circle cx="62" cy="225.5" r="3.5" fill="#878787" stroke="none"/></g>
+<g transform="rotate(8 68 139)"><path d="M56 136L79 139" stroke="#D85A30" stroke-width="4" fill="none"/><rect x="75" y="131" width="12" height="16" rx="4" fill="#D85A30"/></g>
+<g class="w i" stroke="#1D9E75" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M48 131a10 10 0 0 0 0 12"/><path d="M42 127a17 17 0 0 0 0 20"/><path d="M36 123a24 24 0 0 0 0 28"/></g>
+<g class="w" stroke="#878787" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M93 147a10 10 0 0 1 0 12"/><path d="M99 143a17 17 0 0 1 0 20"/><path d="M105 139a24 24 0 0 1 0 28"/></g>
 <g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<rect x="164" y="72" width="94" height="98" rx="3" fill="#1D9E75" fill-opacity="0.13" stroke-width="1.5" stroke-dasharray="5 5"/>
-<g opacity="0.8"><g transform="translate(206 176) scale(1.15)"><path d="M-14 -2Q-20 -29 -9 -41H9Q20 -29 14 -2Z" fill="#1D9E75" stroke-width="3"/><path fill-rule="evenodd" d="M-14.5 -53a14.5 13 0 1 0 29 0a14.5 13 0 1 0 -29 0ZM-8 -54a2.4 3 0 1 0 4.8 0a2.4 3 0 1 0 -4.8 0ZM3.2 -54a2.4 3 0 1 0 4.8 0a2.4 3 0 1 0 -4.8 0Z" fill="#1D9E75" stroke="none"/><path d="M-13 -58L-12.5 -73L-3 -65ZM13 -58L12.5 -73L3 -65Z" fill="#1D9E75" stroke-width="2"/><path d="M13 -5Q33 -2 32 -18Q31 -29 23 -28" stroke-width="6"/><path d="M-12 -49L-25 -52M-12 -46L-24 -43M12 -49L25 -52M12 -46L24 -43" stroke-width="1.5"/></g></g></g>
+<rect x="164" y="78" width="94" height="98" rx="3" fill="#1D9E75" fill-opacity="0.13" stroke-width="1.5" stroke-dasharray="5 5"/>
+<g opacity="0.8"><g transform="translate(206 182) scale(1.15)"><path d="M-14 -2Q-20 -29 -9 -41H9Q20 -29 14 -2Z" fill="#1D9E75" stroke-width="3"/><path fill-rule="evenodd" d="M-14.5 -53a14.5 13 0 1 0 29 0a14.5 13 0 1 0 -29 0ZM-8 -54a2.4 3 0 1 0 4.8 0a2.4 3 0 1 0 -4.8 0ZM3.2 -54a2.4 3 0 1 0 4.8 0a2.4 3 0 1 0 -4.8 0Z" fill="#1D9E75" stroke="none"/><path d="M-13 -58L-12.5 -73L-3 -65ZM13 -58L12.5 -73L3 -65Z" fill="#1D9E75" stroke-width="2"/><path d="M13 -5Q33 -2 32 -18Q31 -29 23 -28" stroke-width="6"/><path d="M-12 -49L-25 -52M-12 -46L-24 -43M12 -49L25 -52M12 -46L24 -43" stroke-width="1.5"/></g></g></g>
 <text class="ts" x="340" y="74" text-anchor="middle">your picture</text><path d="M305 88H376M370.6 84.4L376 88L370.6 91.6" stroke="#878787" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <text class="ts" x="340" y="110" text-anchor="middle">their picture</text><path d="M376 124H305M310.4 120.4L305 124L310.4 127.6" stroke="#1D9E75" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 <text class="ts" x="340" y="156" text-anchor="middle">your voice</text><path d="M305 168v4M310 165.5v9M315 163v14M320 166.5v7M325 161.5v17M330 165v10M335 167.5v5M340 163.5v13M345 166v8M350 162.5v15M355 167.5v5" stroke="#878787" stroke-width="2.5" stroke-linecap="round" fill="none"/><path d="M361 170H377M371.6 166.4L377 170L371.6 173.6" stroke="#878787" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>

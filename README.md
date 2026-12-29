@@ -38,9 +38,11 @@ round. You hear the work, and they hear your tips from the tablet beside them.
 ![Someone hammers at a workbench. A small model of that stands on your own table, and you tell them what to do.](docs/helping.svg)
 
 **Through each other's eyes.** [Two Quest 3s](#two-headsets) see in depth what the other one looks at, and their
-wearers hear each other.
+wearers hear each other. That could be an assistive technology, too. Someone who can't easily get to a place could
+see it through a friend who is there, and with [**Locked view**](#following-you-and-the-camera) on, without having to
+turn their head. And a helper far away could see just what you need a hand with.
 
-![Two people in their own rooms, each wearing a Quest 3. One sees the other's cat in depth, the other one sees their cup, and they hear each other.](docs/two-headsets.svg)
+![You sit in a wheelchair at your table, someone else stands at theirs, and both of you wear a Quest 3. You see their cat in depth, they see your cup, and you hear each other.](docs/two-headsets.svg)
 
 **Hearing the place.** The sound comes along with the picture, the same in both ears.
 
@@ -164,7 +166,7 @@ the picture itself is, so that stays smooth.
 
 ### The menu
 
-It has the settings of the headset's page: whether the screen moves with you and turns with the camera,
+It has the settings of the headset's page: whether the screen moves with you, whether the view is locked,
 its size and distance, the sound, talking back, and the numbers. Point and pull the trigger, or pinch;
 hold on to slide. The page and the menu always agree, and the browser remembers the same choices.
 
@@ -189,14 +191,21 @@ lower one, push the thumbstick right before you pull the trigger, until the pict
 
 ### Following you and the camera
 
-Two choices, on the headset's page and in the menu, both on until you turn them off. The browser
-remembers them.
+The picture hangs in the direction the camera points, level, however the tablet is held or turned. So what
+is in it stays where it really is, and you turn your head to look at it. Two choices, on the headset's page
+and in the menu; the browser remembers them.
 
-- **The screen moves with me:** it keeps its distance as you walk. Off, it stays where it was put.
-- **The screen turns with the camera:** the picture hangs in the direction the camera points, level,
-  however the tablet is held or turned. Off, it stays level where it is.
+- **The screen moves with me**, on until you turn it off: it keeps its distance as you walk. Off, it stays
+  where it was put.
+- **Locked view**, off until you turn it on: the picture stays in front of you and shows whatever the camera
+  is turned to. When they turn, your view turns with them, and you needn't move your head. If you turn round
+  yourself, the trigger brings it in front of you again.
 
-With both, someone can carry the tablet about, you for one, and the picture stays around you. To line
+When the camera trembles, the locked picture gives way by up to 5° and comes back, which steadies what is in
+it. A view that turns while you don't can make you queasy. A smaller picture helps against that, and so does
+your own room around it (**Show it in my room**).
+
+Unlocked, someone can carry the tablet about, you for one, and the picture stays around you. To line
 the two up, point the camera the way you face and pull the trigger. The tablet's motion sensor doesn't
 know north and drifts a little over minutes; the trigger puts that right too. A camera without such a
 sensor, as in a laptop, leaves the screen level.
@@ -222,7 +231,8 @@ are. So the headset can stand the scene around you at its real size, and you can
 3. **On the Quest** there is nothing to choose. The trigger puts you where the camera is, facing its way.
 
 - **It stays where it is.** As the tablet is turned or carried, its picture moves over the scene like a
-  torch's light, and things stay put.
+  torch's light, and things stay put. With **Locked view** on, the scene turns instead, and what the tablet
+  points at stays before you.
 - **It takes you along.** When someone else carries the tablet off, you follow some 25 cm behind it. Carry
   it yourself, and the scene stays in your room as you walk through it. With **With me** off in the menu,
   you stay where you are.
@@ -258,6 +268,8 @@ out. Both ways run at once, with the sound.
 
 - The picture hangs where the other one looks, and what is in it stays put as they look about. They decide what you
   see: 72° across, and 58° up and down.
+- **Locked view** in the menu keeps the picture in front of you instead. When they turn, your view turns with them,
+  and you needn't move your head ([more](#following-you-and-the-camera)).
 - Things are as large and as far as they are. You can't lean round them, as those eyes are on the other one's head.
   **3D: off** in the menu gives both eyes the same picture.
 - With one head tipped sideways against the other by more than 20°, one eye's picture would be higher than the
@@ -266,8 +278,9 @@ out. Both ways run at once, with the sound.
 - A tablet, a phone or a computer can look on, with the same code, as **This is the headset**. It gets the left eye's
   picture.
 
-It has not been tried with two real headsets yet. With only one, a computer can stand in for the other. It sends back
-what it gets, so you see your own room, after the way there and back:
+It has not been tried with two real headsets yet. With only one, a computer can stand in for the other, and with that
+it works (a Quest 3, 2026-12-29). It sends back what it gets, so you see your own room, after the way there and back.
+On the headset, choose **Two headsets** for this too:
 
 ```bash
 npm run partner -- <code>    # beside npm start or npm run https, with the code the headset shows
@@ -362,6 +375,8 @@ On one Quest 3 (browser 158), with a page made for the test (2026-12-29):
 - **Sent to itself**, both as one picture of 2560 × 960: 69 ms from the light to being on show, without the way over
   Wi-Fi, at 9 Mbit/s. As H265, the chip codes one in 11 ms and decodes it in 7. The quality looked good, and things
   had depth.
+- **With a PC standing in for the second headset**, over home Wi-Fi, the whole way works. The PC got 30 pictures a second
+  of 2560 × 960, at 11 Mbit/s as H265, as a rule 64 ms after the Quest had put them together (55 to 101 ms).
 - Not known yet: how it is between two headsets, and how far down their cameras look. The page takes that to be 11°.
 
 In Chrome 156 to 158 on one PC (2026-12-27 to 29):

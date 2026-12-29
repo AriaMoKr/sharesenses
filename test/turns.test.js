@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Euler, Quaternion, Vector3 } from 'three';
-import { createAim, createTurns, heading, level, packTurn, pointing, readTurn, times } from '../public/js/turns.js';
+import { createAim, createTurns, heading, level, packTurn, pointing, readTurn, times, undo } from '../public/js/turns.js';
 
 const DEG = 180 / Math.PI;
 const forward = (q) => new Vector3(0, 0, -1).applyQuaternion(new Quaternion(...q));
@@ -97,6 +97,57 @@ test('the screen turns as the camera does, from where it was put', () => {
   // Put in front again.
   aim.place(-2);
   near(heading(aim.turn(level(0.4))), -2);
+});
+
+/** The angle between two directions, degrees. */
+const angle = (a, b) => (2 * Math.acos(Math.min(1, Math.abs(a.reduce((sum, n, i) => sum + n * b[i], 0)))) * 180) / Math.PI;
+const DEGREE = Math.PI / 180;
+const FRAME = 1 / 90;
+/** A head's or a tablet's direction: turned to the left, then up, then tipped, in degrees. */
+const way = (left, up = 0, side = 0) => times(level(left * DEGREE), times([Math.sin((up * DEGREE) / 2), 0, 0, Math.cos((up * DEGREE) / 2)], [0, 0, Math.sin((side * DEGREE) / 2), Math.cos((side * DEGREE) / 2)]));
+
+test('locked, the picture stays before you, wherever the camera is turned', () => {
+  const aim = createAim();
+  aim.place(0.7);
+  const front = level(0.7);
+  let most = 0;
+  // Right round, up and down, tipped, and at once somewhere else.
+  for (let i = 0; i < 900; i++) most = Math.max(most, angle(aim.lock(i < 700 ? way(i * 0.9, 50 * Math.sin(i / 60), 30 * Math.sin(i / 45)) : way(-120, -40), FRAME), front));
+  assert.ok(most > 4 && most < 4.6, `${most}`);
+  let q = front;
+  for (let i = 0; i < 400; i++) q = aim.lock(way(-120, -40), FRAME);
+  assert.ok(angle(q, front) < 0.1, 'and comes back once it rests');
+});
+
+test('locked, a trembling camera’s picture trembles, and not what is in it', () => {
+  const aim = createAim();
+  aim.place(0);
+  const at = (t) => way(20 + 1.5 * Math.sin(2 * Math.PI * 2 * t), 1.2 * Math.sin(2 * Math.PI * 1.7 * t + 1), Math.sin(2 * Math.PI * 1.2 * t));
+  /** Where something is that stands still at 25° to the left of the camera's north. */
+  const thing = way(25);
+  const seen = [];
+  for (let i = 0; i < 900; i++) {
+    const t = i * FRAME;
+    const frame = Math.floor(t * 30) / 30; // a new one every third time
+    const q = aim.lock(at(frame), FRAME);
+    if (i > 450) seen.push(times(q, times(undo(at(frame)), thing)));
+  }
+  const most = Math.max(...seen.map((q) => angle(q, seen[0])));
+  assert.ok(most < 0.5, `${most}° of some 4°`);
+  // And no step from frame to frame: it glides.
+  const step = Math.max(...seen.slice(1).map((q, i) => angle(q, seen[i])));
+  assert.ok(step < 0.05, `${step}`);
+});
+
+test('locked and let go, the picture goes on from where it is', () => {
+  const aim = createAim();
+  aim.place(0.3);
+  for (let i = 0; i < 300; i++) aim.lock(way(80, -10), FRAME);
+  const q = aim.turn(way(80, -10));
+  assert.ok(Math.abs(heading(q) - 0.3) < 1e-3 && angle(q, times(level(0.3), way(0, -10))) < 0.1);
+  assert.ok(angle(aim.turn(way(100, -10)), times(level(0.3 + 20 * DEGREE), way(0, -10))) < 0.1, 'and turns with the camera again');
+  assert.ok(angle(aim.lock(way(100, -10), FRAME), level(0.3 + 20 * DEGREE)) < 0.1, 'locked there, it levels, and stays');
+  assert.ok(angle(aim.hold(), level(0.3 + 20 * DEGREE)) < 0.1);
 });
 
 test('still for a while, then moved: it didn’t creep there meanwhile', () => {

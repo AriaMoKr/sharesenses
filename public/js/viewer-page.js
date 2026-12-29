@@ -1,6 +1,7 @@
 // The headset's side: asks the camera with the same code for its picture and sound, and shows the
 // picture on a screen in space (screen.js), in VR, over your own room, or on this page. In VR the screen
-// can move with you, and turn as the camera is turned (turns.js); never with your head. From a camera that
+// can move with you, and it turns as the camera is turned (turns.js), or is locked before you and shows
+// whatever the camera is turned to. It never turns with your head. From a camera that
 // sends it in 3D, the scene stands around you instead, at its real size (relief.js, stage.js). From another
 // headset the picture holds one for each eye, and hangs where its wearer looks; this one may be a camera for
 // that one at the same time (both.js).
@@ -23,7 +24,7 @@ import { createScreen, DISTANCE, SIZE } from './screen.js';
 import { createStage } from './stage.js';
 import { SHARE } from './strip.js';
 import { createTiming, slide, USUAL_LAG_MS } from './timing.js';
-import { createAim, createTurns, heading, level, readTurn, times } from './turns.js';
+import { createAim, createTurns, heading, level, readTurn, times, undo } from './turns.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const EYES = 1.6; // m, on this page
@@ -199,13 +200,14 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     console.warn('telep: the picture could not be looked at', err);
   }
 
-  /** Whether the screen moves with you, turns with the camera, and is in depth where the camera sends that. @type {{ move: boolean, turn: boolean, deep: boolean }} */
-  const follow = { move: true, turn: true, deep: true };
-  for (const id of /** @type {const} */ (['move', 'turn', 'deep'])) {
-    $(id).checked = follow[id] = choice(store('localStorage'), id, true);
+  /** Whether the screen moves with you, is locked before you, and is in depth where the camera sends that. @type {{ move: boolean, lock: boolean, deep: boolean }} */
+  const follow = { move: true, lock: false, deep: true };
+  for (const id of /** @type {const} */ (['move', 'lock', 'deep'])) {
+    $(id).checked = follow[id] = choice(store('localStorage'), id, follow[id]);
     $(id).onchange = () => {
       follow[id] = $(id).checked;
       keepChoice(store('localStorage'), id, follow[id]);
+      if (id === 'lock' && renderer.xr.isPresenting && !hands.pinned) placeScreen(); // before you; and let go, a scene in 3D is level again
       draw();
       showMenu();
     };
@@ -259,7 +261,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       showMenu();
     },
     move: () => flip('move'),
-    turn: () => flip('turn'),
+    lock: () => flip('lock'),
     deep: () => flip('deep'),
     pin: () => hands.pin(),
     around: () => hands.around(),
@@ -412,6 +414,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
 
   let last = 0;
   let lookSoon = false;
+  let way = level(0); // where the camera pointed when it took the frame shown
   const tilt = createTilt();
   const line = new THREE.Vector3();
   const turned = new THREE.Quaternion();
@@ -461,11 +464,15 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     if (deep) {
       if (there) showDeep(dt, inVR);
     } else if (inVR && hands.pinned) aim.hold();
-    else if (!(inVR && there && follow.turn && current.turns.any)) screen.face(aim.hold());
-    else if (feed.frame !== aimedFor) {
-      screen.face(aim.turn(current.turns.at(feed.takenAt - lag)));
-      aimedFor = feed.frame;
-      lookSoon = true;
+    else if (!(inVR && there && current.turns.any)) screen.face(aim.hold());
+    else {
+      if (feed.frame !== aimedFor) {
+        way = current.turns.at(feed.takenAt - lag);
+        aimedFor = feed.frame;
+        lookSoon = true;
+        if (!follow.lock) screen.face(aim.turn(way));
+      }
+      if (follow.lock) screen.face(aim.lock(way, dt)); // which goes on between two frames
     }
     screen.split(pair, pair && inVR && follow.deep && fits() ? eachEye : null);
     menu.asks.visible = inVR && !menu.open && !!mine?.asking;
@@ -496,6 +503,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     flatFor = taken.deep ? 0 : flatFor + dt;
     if (!staged) stage.put(whereHead(), taken);
     staged = true;
+    if (inVR && follow.lock && !hands.pinned) stage.turn(times(aim.lock(taken.q, dt), undo(taken.q)), taken.at);
     stage.go(head.toArray(), taken.at, dt, follow.move);
     const { spot, q } = stage.standing;
     if (inVR && hands.pinned) {
@@ -504,10 +512,9 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       return;
     }
     // On this page it stays where it is, as an ordinary camera's does.
-    const turns = inVR && (follow.turn || follow.deep);
     if (inVR && follow.deep) relief.fill(spot, q, screen.distance);
-    else relief.hang(eyes.toArray(), turns ? q : aim.hold(), turns, screen.distance, screen.size);
-    screen.face(turns ? times(q, taken.q) : aim.hold()); // for what hangs before it
+    else relief.hang(eyes.toArray(), inVR ? q : aim.hold(), inVR, screen.distance, screen.size);
+    screen.face(inVR ? times(q, taken.q) : aim.hold()); // for what hangs before it
   }
 
   // --- the camera
@@ -647,6 +654,8 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
 
   const other = mine ? 'the other headset' : 'the camera';
   const Other = other[0].toUpperCase() + other.slice(1);
+  /** On a headset, the first page has a button for two that see through each other. Enter presses the one before it. */
+  const looksOn = !mine && !document.querySelector('button[value=both]').hidden;
   function status() {
     const all = [...cameras.values()];
     const off = (/** @type {Camera} */ c) => (c.pair ? `The cameras of ${mine ? 'the other headset' : 'that headset'} are off.` : 'The camera has stopped.');
@@ -658,7 +667,8 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     const allowed = all.find((c) => c.state === 'allowed');
     if (allowed) return allowed.pair && !allowed.on ? off(allowed) : 'The picture is on its way…';
     if (all.some((c) => c.state === 'asking')) return `Tap Allow on ${other}.`;
-    if (all.some((c) => c.state === 'refused')) return `${Other} turned this device down.`;
+    const no = all.find((c) => c.state === 'refused');
+    if (no) return no.pair && looksOn ? 'The other headset turned this one down.\nTo see through each other, go back and choose “Two headsets”.' : `${Other} turned this device down.`;
     if (all.length) return `Found ${other}. Asking it for the picture…`;
     if (seconds > RELAY_WAIT_S && !link.session.relays.open) return 'Can’t reach the servers that introduce the devices.\nCheck the internet connection.';
     return `Looking for ${mine ? 'another headset' : 'a camera'} with the code ${code}…`;
@@ -671,7 +681,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     $('sees').textContent = angles ? `${current.pair ? 'Each of its cameras' : 'The camera'} sees ${Math.round(angles.across)}° across and ${Math.round(angles.down)}° up and down.` : '';
     $('viewer-numbers').textContent = current?.picture ? numbers : '';
     $('turn-says').textContent =
-      !follow.turn || !current?.picture || current.deep ? ''
+      follow.lock || !current?.picture || current.deep ? ''
       : current.turns.any ? `To line them up, point the camera the way you face and pull the trigger. ${learned ? `The screen’s timing is matched to this camera (${Math.round(lag)} ms).` : 'Turn the camera about for some seconds in VR, and the headset learns its timing.'}`
       : current.pair ? 'It says which way it looks once its wearer is in VR.'
       : seconds - current.since > SENSOR_WAIT_S ? 'This camera doesn’t say which way it points, so the screen stays level.'

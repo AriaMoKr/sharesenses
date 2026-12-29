@@ -319,6 +319,36 @@ const parts = {
     await press(ben, worn, 'deep');
     check('told so, both of Ben’s eyes get the same one', (await marks(ben)).flat().join() === 'true,true,false,false' && (await label(ben, 'deep')) === '3D: off', await label(ben, 'deep'));
     await press(ben, worn, 'deep');
+    // Locked, his view goes with hers.
+    await turn(-0.26);
+    await press(ben, worn, 'lock');
+    const settled = () => ben.until(`Math.hypot(...${across}) < 0.5`, 5000);
+    check('locked, the picture comes before him, though she looks aside', (await settled()) && (await label(ben, 'lock')) === 'Locked view: on', [await ben.$(across), await label(ben, 'lock')]);
+    await ben.shoot('23-locked');
+    const [lockedOn] = await sees(ben, 'red');
+    check('and what she sees left of her middle is left of his', near(lockedOn, post(-0.26).map((x) => x - 14.9), 1.2), { seen: lockedOn, is: post(-0.26).map((x) => x - 14.9) });
+    await turn(0.2);
+    await sleep(400);
+    await settled();
+    const [goneBy] = await sees(ben, 'red');
+    check('she turns, and his view goes along', near(goneBy, post(0.2).map((x) => x + 11.5), 1.2), { seen: goneBy, is: post(0.2).map((x) => x + 11.5) });
+    await worn.button('b-button'); // the menu hangs before the marks
+    // Nobody holds their head still: that is to move his picture a little, and not what is in it.
+    await ann.$('madeUpQuest.turns = (t) => [0.2 + 0.025 * Math.sin(t / 90) + 0.01 * Math.sin(t / 37), 0.02 * Math.sin(t / 110), 0]');
+    await sleep(1500);
+    const spread = (all) => { const a = all.toSorted((x, y) => x - y); return a[Math.floor(a.length * 0.95)] - a[Math.floor(a.length * 0.05)]; };
+    const its = spread((await sees(ben, 'red', 90)).map(([left]) => left?.[0]).filter((x) => x !== undefined));
+    const frames = await ben.$(`new Promise((done) => { const all = [], end = performance.now() + 1200, look = () => (all.push(${across}[0]), performance.now() < end ? requestAnimationFrame(look) : done(all)); look(); })`);
+    check('her head trembles: his picture does too, and what is in it much less', spread(frames) > 2.5 && its < 0.6 * spread(frames), { post: its, picture: spread(frames) });
+    console.log(`          locked, while her head trembles, the post stays within ${its.toFixed(2)}°, and the picture within ${spread(frames).toFixed(1)}°`);
+    await turn(0.2);
+    await sleep(300);
+    const halves = await marks(ben);
+    check('still each eye with its own', halves.flat().join() === 'true,false,false,true', halves);
+    await worn.button('b-button');
+    await press(ben, worn, 'lock');
+    await turn(0);
+    await sleep(300);
     await worn.button('b-button');
     await ben.$('telepTest.hands.pin()');
     await ben.frames(8);
@@ -364,8 +394,16 @@ const parts = {
   async echo({ check, device }) {
     const size = { width: 900, height: 700 };
     const [ben, mirror] = await Promise.all([device('Ben', { host: 'localhost', size, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST}` }), device('mirror', { size, before: `${HEADSET};${ECHO}` })]);
-    await Promise.all([ben.open('?as=both&room=echo-own1'), mirror.open('?as=both&room=echo-own1')]);
+    await Promise.all([ben.open('?as=viewer&room=echo-own1'), mirror.open('?as=both&room=echo-own1')]);
     await mirror.$(`document.getElementById('microphone').checked = false`);
+    // As it went on a Quest: Enter after the code presses the first button, which is for looking on.
+    await mirror.until('telepTest.mine?.asking');
+    await mirror.$('telepTest.mine.decide(telepTest.mine.asking.id, false)');
+    check('a headset that came to look on, and was turned down, is told of the other button', await ben.until(says('viewer-status', 'choose “Two headsets”')), await ben.text('viewer-status'));
+    await ben.shoot('19-the-other-button');
+    await ben.click('#viewer a.back');
+    check('back there, its code is still in', await ben.until(`!document.getElementById('start').hidden && document.getElementById('code').value === 'echo-own1'`));
+    await ben.click('button[value=both]');
     for (const who of [ben, mirror]) {
       await who.until('telepTest.mine?.asking');
       await who.click('#camera-toggle');
@@ -458,11 +496,11 @@ const parts = {
     await viewer.click('#talk');
 
     // A headset allowed once comes back by itself; one never met is asked about.
-    check('both ways of following are on until someone says no', await viewer.$(`document.getElementById('move').checked && document.getElementById('turn').checked`));
+    check('the screen moves with you until someone says no, and the view isn’t locked', await viewer.$(`document.getElementById('move').checked && !document.getElementById('lock').checked`));
     await viewer.$(`document.getElementById('move').click()`);
     await viewer.open(`?as=viewer&room=${CODE}`);
     await viewer.until(`window.telepTest?.feed`);
-    check('and that is remembered', await viewer.$(`!document.getElementById('move').checked && document.getElementById('turn').checked`));
+    check('and that is remembered', await viewer.$(`!document.getElementById('move').checked && !document.getElementById('lock').checked`));
     await viewer.$(`document.getElementById('move').click()`);
     check('allowed once, a reloaded headset is let in', await viewer.until(`telepTest.feed?.ready`, 15000), await viewer.text('viewer-status'));
     // Nobody has touched the page since it loaded, so the browser keeps it silent until they do.
@@ -553,12 +591,16 @@ const parts = {
     await hold(140, 70);
     check('and looks down as it does', await viewer.until(pointsTo(faced + 40, -20), 3000), await viewer.$(points));
     await viewer.shoot('6-vr-turned');
-    await viewer.$(`document.getElementById('turn').click()`);
-    check('told not to turn, it levels and stays', await viewer.until(pointsTo(faced + 40, 0), 3000), await viewer.$(points));
+    await viewer.$(`document.getElementById('lock').click()`);
+    check('locked, it comes before you, level', await viewer.until(pointsTo(faced, 0), 1000), await viewer.$(points));
+    const strays = viewer.$(`new Promise((done) => { const q = telepTest.screen.group.quaternion, front = q.clone().set(0, Math.sin(0.3), 0, Math.cos(0.3)), end = performance.now() + 1500; let most = 0; const look = () => { most = Math.max(most, (q.angleTo(front) * 180) / Math.PI); performance.now() < end ? requestAnimationFrame(look) : done(most); }; look(); })`);
+    await hold(60, 100);
+    await sleep(300);
     await hold(100, 90);
-    await sleep(400);
-    check('whatever the camera does', await viewer.$(pointsTo(faced + 40, 0)), await viewer.$(points));
-    await viewer.$(`document.getElementById('turn').click()`);
+    const strayed = await strays;
+    check('and stays there, but for a few degrees, whatever the camera does', strayed > 1 && strayed < 4.7, strayed);
+    check('and comes back', await viewer.until(pointsTo(faced, 0), 4000), await viewer.$(points));
+    await viewer.$(`document.getElementById('lock').click()`);
     await button('trigger');
     check('the trigger lines them up again', await viewer.until(pointsTo(faced, 0), 3000), await viewer.$(points));
 
@@ -608,9 +650,9 @@ const parts = {
     await press('move');
     check('a switch pressed there is off on the page too', (await label('move')) === 'Moves with me: off' && !(await ticked('move')), await label('move'));
     await press('move');
-    await press('turn');
-    check('and on again, and the other one off', (await ticked('move')) && !(await ticked('turn')) && (await label('turn')) === 'Turns with camera: off', await label('turn'));
-    await press('turn');
+    await press('lock');
+    check('and on again, and the other one too', (await ticked('move')) && (await ticked('lock')) && (await label('lock')) === 'Locked view: on', await label('lock'));
+    await press('lock');
 
     await pointAt(onMenu('size', 0.8));
     await set('trigger', 1);
@@ -718,7 +760,7 @@ const parts = {
 
     await button('b-button');
     await viewer.shoot('11-vr-pinned-menu');
-    check('pinned, the menu offers what goes with that', (await label('pin')) === 'Back around me' && /^Size: \d+ cm$/.test(await label('sizeSays')) && (await viewer.$(`['move', 'turn', 'front'].every((id) => telepTest.menu.panel.get(id).disabled) && telepTest.menu.panel.get('distance').hidden`)), await label('sizeSays'));
+    check('pinned, the menu offers what goes with that', (await label('pin')) === 'Back around me' && /^Size: \d+ cm$/.test(await label('sizeSays')) && (await viewer.$(`['move', 'lock', 'front'].every((id) => telepTest.menu.panel.get(id).disabled) && telepTest.menu.panel.get('distance').hidden`)), await label('sizeSays'));
     await press('usual');
     check('its usual size too', (await viewer.$('telepTest.screen.across')) === 0.6, await viewer.$('telepTest.screen.across'));
     const around = `!telepTest.hands.pinned && telepTest.screen.group.position.distanceTo(xr.position) < 0.005 && telepTest.screen.size === ${sized}`;
@@ -1027,7 +1069,7 @@ const parts = {
 
     // The menu, and what there is to change in there.
     await button('b-button');
-    check('the menu has a switch for it, and no size or distance', (await label('deep')) === '3D: on' && (await label('sizeSays')).startsWith('In 3D') && (await viewer.$(`['size', 'distance', 'distanceSays'].every((id) => telepTest.menu.panel.get(id).hidden) && ['turn', 'usual'].every((id) => telepTest.menu.panel.get(id).disabled)`)), await label('sizeSays'));
+    check('the menu has a switch for it, and no size or distance', (await label('deep')) === '3D: on' && (await label('sizeSays')).startsWith('In 3D') && (await viewer.$(`['size', 'distance', 'distanceSays'].every((id) => telepTest.menu.panel.get(id).hidden) && telepTest.menu.panel.get('usual').disabled`)), await label('sizeSays'));
     await viewer.shoot('18-3d-menu');
     await button('b-button');
     const sizes = '[telepTest.screen.size, telepTest.screen.distance].join()';
@@ -1038,6 +1080,23 @@ const parts = {
     await sleep(200);
     await stick(0, 0);
     check('so the stick does nothing', (await viewer.$(sizes)) === before, await viewer.$(sizes));
+
+    // Locked, the scene goes by as the camera is turned.
+    const front = '(telepTest.screen.group.quaternion.angleTo(telepTest.screen.group.quaternion.clone().set(0, 0, 0, 1)) * 180) / Math.PI';
+    const about = await camera.$('String(madeUp.place)');
+    await look(0);
+    await viewer.$(`document.getElementById('lock').click()`);
+    await sleep(500);
+    const goesBy = await measure();
+    check('locked, things are still seen where the scene stands, which goes with the camera', right(goesBy, 0.6), goesBy);
+    check('and what the camera points at is before you', await viewer.$(`${front} < 4.7`), await viewer.$(front));
+    await camera.$('madeUp.place = () => ({ at: [0.1, 0, 0.1], yaw: 0.3, pitch: -0.25 })');
+    await sleep(400);
+    check('also once it is turned aside', await viewer.until(`${front} < 0.5`, 5000), await viewer.$(front));
+    await viewer.shoot('24-3d-locked');
+    await viewer.$(`document.getElementById('lock').click()`);
+    check('let go, the scene is level again, and looks down as the camera does', await viewer.until(`Math.abs(${front} - 14.3) < 1 && Math.abs(telepTest.stage.standing.q[0]) + Math.abs(telepTest.stage.standing.q[2]) < 1e-6`, 3000), [await viewer.$(front), await viewer.$('telepTest.stage.standing.q')]);
+    await camera.$(`madeUp.place = ${about}`);
 
     // Someone walks off with the tablet: you're taken along, or stay where you are if you'd rather.
     const walk = (metres) => camera.$(`(() => { const from = performance.now(); madeUp.place = (ms) => ({ at: [0, 0, -Math.min(${metres}, (ms - from) / 1000)], yaw: 0, pitch: 0 }); })()`);

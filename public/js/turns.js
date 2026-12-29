@@ -21,6 +21,9 @@ export const times = (a, b) => [
   a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
 ];
 
+/** The turn back. @param {number[]} q */
+export const undo = ([x, y, z, w]) => [-x, -y, -z, w];
+
 /** A turn to the left by `yaw` radians, level. @param {number} yaw */
 export const level = (yaw) => about(0, 1, 0, yaw);
 
@@ -73,36 +76,60 @@ export function readTurn(data) {
   return Number.isFinite(t) && Math.abs(length - 1) < 0.01 ? { t, q: q.map((n) => n / length) } : null;
 }
 
+/** How far a locked picture may leave its place, radians, and how fast it comes back, s. */
+const LEASH = 0.08;
+const BACK_S = 1;
+
 /**
  * Which way the screen faces: level, the way it was put, or turned as the camera is. The camera's
  * heading is lined up with the way the screen was put, so that it doesn't jump when it begins to turn.
+ * Or it is locked: it stays before you, and what the camera sees goes past in it.
  */
 export function createAim() {
   let put = 0;
   /** What to add to the camera's heading; null until it's lined up. @type {number|null} */
   let apart = null;
   let q = level(0);
+  /** Locked: the way the camera points that is straight ahead, which comes after it. @type {number[]|null} */
+  let ahead = null;
   return {
     /** Puts it straight ahead of someone facing `yaw`, wherever the camera now points. @param {number} yaw */
     place(yaw) {
       put = yaw;
-      apart = null;
+      apart = ahead = null;
       q = level(yaw);
     },
     /** The camera is another, or looks out of its other side: lines up anew, the screen staying put. */
     loosen() {
       put = heading(q);
-      apart = null;
+      apart = ahead = null;
     },
     /** Level, staying the way it faces. */
     hold() {
-      if (apart !== null) this.loosen();
+      if (apart !== null || ahead) this.loosen();
       return (q = level(put));
     },
     /** As the camera is turned. @param {number[]} way  where it points */
     turn(way) {
+      if (ahead) this.loosen();
       apart ??= put - heading(way);
       return (q = times(level(apart), way));
+    },
+    /**
+     * Straight ahead, wherever the camera is turned. Nobody holds one still, though, or their head: so the picture
+     * goes with it at first, as far as the leash lets it, and then comes back. What trembles then is the picture's
+     * place and not what is in it, which stays put as in `turn`, and glides on from there.
+     * @param {number[]} way  where it points, also between two frames @param {number} dt  s
+     */
+    lock(way, dt) {
+      if (apart !== null) this.loosen();
+      const [x, y, z, w] = times(undo(ahead ?? way), way);
+      const far = Math.hypot(x, y, z);
+      const off = Math.min(LEASH, 2 * Math.atan2(far, Math.abs(w)) * Math.exp(-dt / BACK_S));
+      const part = far ? (Math.sin(off / 2) / far) * (w < 0 ? -1 : 1) : 0;
+      const left = [x * part, y * part, z * part, Math.cos(off / 2)];
+      ahead = times(way, undo(left));
+      return (q = times(level(put), left));
     },
   };
 }
