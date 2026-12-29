@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bothCameras, createPairing, createTilt, LENS, LOOKS_DOWN } from '../public/js/pair.js';
+import { bothCameras, createPairing, createTilt, LENS, LOOKS_DOWN, poseOf, USUAL_POSE } from '../public/js/pair.js';
 import { lensOf, viewAngles } from '../public/js/optics.js';
-import { level, lookingOut } from '../public/js/turns.js';
+import { height, level, lookingOut, times } from '../public/js/turns.js';
 
 const camera = (label) => ({ kind: 'videoinput', label });
 
@@ -83,4 +83,27 @@ test('a headset’s cameras see 72° across, and look down from where its wearer
   const [x, y, z, w] = lookingOut(level(Math.PI / 2), LOOKS_DOWN);
   const way = [-2 * (x * z + w * y), -2 * (y * z - w * x), -1 + 2 * (x * x + y * y)];
   assert.ok(Math.abs(way[0] + Math.cos(LOOKS_DOWN)) < 1e-9 && Math.abs(way[1] + Math.sin(LOOKS_DOWN)) < 1e-9 && Math.abs(way[2]) < 1e-9, `${way}`);
+});
+
+test('how the cameras sit, by the browser where it says so', () => {
+  const RAD = Math.PI / 180;
+  const point = (x, y, z, w = 1) => ({ x, y, z, w });
+  const about = (x, y, z, a) => [x, y, z].map((n) => n * Math.sin(a / 2)).concat(Math.cos(a / 2));
+  // Looking 9 degrees down and a little outward, as Android tells it: the head's directions to the camera's own, right, down, ahead.
+  const looks = (out) => times(level(out), about(1, 0, 0, -9 * RAD));
+  const android = (q) => { const [x, y, z, w] = times(q, [1, 0, 0, 0]); return point(-x, -y, -z, w); };
+  const its = (x, q) => ({ lensTranslation: point(x, -0.015, -0.065), lensRotation: q });
+  const pose = poseOf(its(-0.032, android(looks(0.01))), its(0.032, android(looks(-0.01))));
+  assert.ok(pose.told && Math.abs(pose.apart - 0.064) < 1e-9);
+  assert.deepEqual(pose.sits, [0, -0.015, -0.065]);
+  assert.ok(Math.abs(height(pose.looks) + 9 * RAD) < 1e-4, String(height(pose.looks) / RAD));
+  // Or as WebXR has directions, either way round, and with the other sign.
+  for (const turned of [looks(0), looks(0).map((n, i) => (i < 3 ? -n : n)), looks(0).map((n) => -n)]) {
+    const again = poseOf(its(-0.032, point(...turned)), its(0.032, point(...turned)));
+    assert.ok(again.told && Math.abs(height(again.looks) + 9 * RAD) < 1e-6);
+  }
+  // Nothing said, or nothing that can be: as usual.
+  assert.ok(Math.abs(height(USUAL_POSE.looks) + LOOKS_DOWN) < 1e-9);
+  const sideways = point(...about(0, 1, 0, 1.2));
+  for (const [left, right] of [[{}, {}], [undefined, undefined], [its(-0.032, point(NaN, 0, 0)), its(0.032, point(0, 0, 0))], [its(-0.3, point(0, 0, 0)), its(0.3, point(0, 0, 0))], [its(-0.032, sideways), its(0.032, sideways)], [its(-0.032, point(0, 0, 0)), undefined]]) assert.equal(poseOf(left, right), USUAL_POSE);
 });

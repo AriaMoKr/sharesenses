@@ -5,8 +5,9 @@
 // Its parts run at the same time: devices (they meet, and what is allowed), vr (the screen), pin (the
 // menu, pinning and bare hands), swing (the timing), deep (the scene in 3D, from made-up-ar.js's tablet),
 // tablet (starting and stopping that), pair (two headsets that see through each other, with
-// made-up-quest.js's cameras), ways (what goes each way between those, as each wants it), back (the tablet sees
-// through the headset) and echo (a headset that sees through its own eyes, by partner.mjs's way). Each has a Chrome of its own, since pages in one share its made-up
+// made-up-quest.js's cameras), ways (what goes each way between those, as each wants it), point (one points at things
+// in the other's room), back (the tablet sees through the headset) and echo (a headset that sees through its own eyes,
+// by partner.mjs's way). Each has a Chrome of its own, since pages in one share its made-up
 // camera, and then get it in the size the first of them asked for. No more than four at once, or the
 // computer can't keep up and the pictures come late.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -98,11 +99,14 @@ async function bench(part) {
       text: (id) => $(`document.getElementById('${id}').textContent.trim()`),
       /** @param {string} query */
       open: (query) => page.goto(`http://${host}:${port}/${query}`, 300),
-      /** A real click, which the browser counts as the user's. @param {string} selector */
+      /** A real click, which the browser counts as the user's. Where the page has just moved from under it, another. @param {string} selector */
       async click(selector) {
-        const at = await $(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-        if (!at) throw new Error(`${name}: nothing at ${selector}`);
-        for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+        for (let i = 0; i < 4; i++) {
+          const at = await $(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; window.clicked = false; e.addEventListener('click', () => (window.clicked = true), { once: true, capture: true }); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+          if (!at) throw new Error(`${name}: nothing at ${selector}`);
+          for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+          if ((await $('window.clicked').catch(() => undefined)) !== false) return; // it arrived, or led to another page
+        }
       },
       /** @param {string} id @param {string|number} value */
       choose: (id, value) => $(`(() => { const e = document.getElementById('${id}'); e.value = ${JSON.stringify(String(value))}; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); return e.value; })()`),
@@ -176,10 +180,10 @@ function wearer(viewer) {
   };
   return {
     set,
-    /** Presses a button and lets it go. @param {string} id */
+    /** Presses a button and lets it go, all in the page: held for longer, on a busy computer, the trigger would point. @param {string} id */
     async button(id) {
-      await set(id, 1);
-      await set(id, 0);
+      await viewer.$(`new Promise((done) => { const press = (value) => xr.controllers.right.updateButtonValue('${id}', value); press(1); let n = 3; const next = () => (n-- ? requestAnimationFrame(next) : (press(0), done())); next(); })`);
+      await viewer.frames();
     },
     /** @param {number} x @param {number} y */
     stick: (x, y) => viewer.$(`xr.controllers.right.updateAxes('thumbstick', ${x}, ${y})`),
@@ -254,6 +258,27 @@ const sending = (who, ms = 900) => who.$(`(async () => {
 /** Whether none was sent of the picture: the browser may still try the network with an odd packet. */
 const noPicture = ({ frames, picture }) => frames === 0 && picture < 0.02;
 const inWords = ({ all, picture, sound }) => `${all.toFixed(3)} Mbit/s, of it ${picture.toFixed(3)} the picture and ${sound.toFixed(3)} the voice`;
+
+/**
+ * Points with the right hand at a place in the furnished room of made-up-quest.js, as it's seen in another headset's picture, and holds on.
+ * `whose`: the headset in that room, its head where it began, facing ahead. Gives where the ray ends there, from where the head began.
+ * @param {any} who @param {ReturnType<typeof wearer>} worn @param {any} whose @param {number[]} place
+ */
+async function pointsAt(who, worn, whose, place) {
+  const { sits, down } = await whose.$('({ sits: madeUpQuest.sits, down: madeUpQuest.down })');
+  const [c, s] = [Math.cos((down * Math.PI) / 180), Math.sin((down * Math.PI) / 180)];
+  const seen = ([x, y, z]) => [x - sits[0], (y - sits[1]) * c - (z - sits[2]) * s, (y - sits[1]) * s + (z - sits[2]) * c];
+  const room = ([x, y, z]) => [x + sits[0], y * c + z * s + sits[1], -y * s + z * c + sits[2]];
+  await worn.pointAt(`telepTest.screen.group.localToWorld(telepTest.camera.position.clone().set(${seen(place)}))`);
+  const hand = room(await who.$('telepTest.screen.group.worldToLocal(telepTest.camera.position.clone().copy(xr.controllers.right.position)).toArray()'));
+  const far = Math.hypot(...place.map((n, i) => n - hand[i])), way = place.map((n, i) => (n - hand[i]) / far);
+  await worn.set('trigger', 1);
+  const [what, ends] = await whose.$(`madeUpQuest.hit(${JSON.stringify(hand)}, ${JSON.stringify(way)})`);
+  return { what, at: hand.map((n, i) => n + way[i] * ends) };
+}
+/** Where the mark is in a headset's room, from where its head began; null without one. */
+const markOf = (who) => who.$('(() => { const m = telepTest.marks.at([...telepTest.viewers.keys()][0]); return m && [m.x - madeUpQuest.began[0], m.y - madeUpQuest.began[1], m.z - madeUpQuest.began[2]]; })()');
+const apart = (a, b) => (a && b ? Math.hypot(...a.map((n, i) => n - b[i])) : Infinity);
 
 const parts = {
   /** Two headsets that see through each other: each is allowed by the other, and each eye gets its own camera, where the other looks. */
@@ -353,6 +378,7 @@ const parts = {
     await press(ben, worn, 'deep');
     // Locked, his view goes with hers.
     await turn(-0.26);
+    await sleep(400); // until that is in the picture he has
     await press(ben, worn, 'lock');
     const settled = () => ben.until(`Math.hypot(...${across}) < 0.5`, 5000);
     check('locked, the picture comes before him, though she looks aside', (await settled()) && (await label(ben, 'lock')) === 'Locked view: on', [await ben.$(across), await label(ben, 'lock')]);
@@ -574,6 +600,154 @@ const parts = {
     check('stopped, she sends nothing, and nothing is on', (await ann.until(`madeUpQuest.on === 0 && !telepTest.sound && [...telepTest.viewers.keys()].every((id) => telepTest.link.connection(id).getSenders().every((s) => !s.track))`, 3000)) && (await ann.text('camera-toggle')) === 'Start my cameras and microphone', await ann.text('camera-toggle'));
   },
 
+  /** One headset's wearer points at things in the other's room, and they are marked there. */
+  async point({ check, device }) {
+    const CODE = 'point-at1';
+    const quest = (is) => ({ size: { width: 900, height: 700 }, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST};if (window.madeUpQuest) Object.assign(madeUpQuest, { furnished: true }, ${is});` });
+    // Ann's cameras sit as pair.js takes a Quest 3's to, and her browser doesn't say.
+    const [ann, ben] = await Promise.all([device('Ann', quest('{ sits: [0, -0.017, -0.063] }')), device('Ben', { ...quest('{}'), host: 'localhost' })]);
+    for (const who of [ann, ben]) await who.open(`?as=both&room=${CODE}`);
+    for (const who of [ann, ben]) {
+      await who.until('window.telepTest?.mine');
+      await who.click('#camera-toggle');
+    }
+    for (const who of [ann, ben]) {
+      await who.until(`document.querySelector('#viewers button.main')`);
+      await who.click('#viewers button.main');
+    }
+    for (const who of [ann, ben]) await who.until('telepTest.feed.ready && telepTest.mine.on');
+    const [hers, his] = [wearer(ann), wearer(ben)];
+    await ben.click('#enter-vr');
+    await ben.until('telepTest.renderer.xr.isPresenting');
+    await sleep(700);
+    const hint = (who, words) => who.until(`telepTest.readout.mesh.visible && telepTest.readout.text.includes(${JSON.stringify(words)})`, 1500);
+    await his.look(0.6);
+    await his.button('trigger');
+    await ben.frames(20);
+    check('pulled and let go at once, the trigger still puts the picture before him', Math.abs((await ben.$('(() => { const d = telepTest.camera.position.clone().set(0, 0, -1).applyQuaternion(telepTest.screen.group.quaternion); return Math.atan2(-d.x, -d.z); })()')) - 0.6) < 0.03);
+    await his.look(0);
+    await his.button('trigger');
+    await his.set('trigger', 1);
+    check('with her not in VR, he is told that he can’t point', await hint(ben, 'They aren’t in VR'), await ben.$('telepTest.readout.text'));
+    await his.set('trigger', 0);
+    await ann.click('#enter-ar');
+    await ben.until('[...telepTest.cameras.values()][0].turns.any && [...telepTest.cameras.values()][0].room', 5000);
+    await sleep(600);
+    check('and there is no mark yet', !(await markOf(ann)) && !(await ben.$('telepTest.pointing.cursor.visible')));
+
+    // Things in her room.
+    const spread = [];
+    for (const [name, place, by] of [['the ball on her table', [-0.15, -0.36, -0.75], 0.03], ['the post', [0.14, -0.1, -0.8], 0.04], ['the wall, 3 m off', [-0.5, 0.05, -2.95], 0.2]]) {
+      const { what, at } = await pointsAt(ben, his, ann, place);
+      const marked = await ann.until(`telepTest.marks.count === 1`, 3000);
+      await sleep(700);
+      const mark = await markOf(ann);
+      check(`he points at ${name}, and that is where the mark is`, marked && apart(mark, at) < by, { what, at, mark, off: apart(mark, at) });
+      spread.push(`${name} by ${(apart(mark, at) * 100).toFixed(1)} cm`);
+      if (name.includes('ball')) {
+        check('where he sees his own ring, at its depth', await ben.$(`(() => { const T = telepTest, c = T.pointing.cursor, d = T.screen.group.worldToLocal(c.position.clone()); return c.visible && T.pointing.known && Math.abs(d.length() - ${Math.hypot(at[0], at[1] + 0.017, at[2] + 0.063)}) < 0.04; })()`), await ben.$('telepTest.screen.group.worldToLocal(telepTest.pointing.cursor.position.clone()).toArray()'));
+        check('his picture is before her, and her room shows through it meanwhile', await ann.$('telepTest.screen.picture.visible && telepTest.screen.clear > 0.6'), await ann.$('telepTest.screen.clear'));
+        await Promise.all([ben.shoot('32-points-at-the-ball'), ann.shoot('33-marked-in-her-room')]);
+      }
+      if (name.includes('post')) {
+        // Her head sways: the post stays where it is for him, and so must the mark for her.
+        await ann.$('madeUpQuest.turns = (t) => [0.16 * Math.sin(t / 640), 0.05 * Math.sin(t / 410), 0]');
+        await sleep(900);
+        const offs = [];
+        for (let i = 0; i < 25; i++) {
+          offs.push(apart(await markOf(ann), at));
+          await sleep(40);
+        }
+        offs.sort((a, b) => a - b);
+        check('while her head sways, the mark stays at the post', offs[12] < 0.06 && offs[22] < 0.12, offs.map((n) => +n.toFixed(3)));
+        spread.push(`while she sways, the post by ${(offs[12] * 100).toFixed(1)} cm as a rule, and nine times of ten at most ${(offs[22] * 100).toFixed(1)}`);
+        await ann.$('madeUpQuest.turns = null; xr.quaternion.set(0, 0, 0, 1)');
+        await sleep(400);
+      }
+      await his.set('trigger', 0);
+      await sleep(150);
+    }
+    // With bare hands, a pinch that is held.
+    await ben.$(`xr.primaryInputMode = 'hand'`);
+    await sleep(300);
+    const byHand = await pointsAt(ben, his, ann, [-0.15, -0.36, -0.75]); // where the controller is, and points, the hand is to be
+    await ben.$(`(() => { const { hands, controllers } = xr; hands.right.position.copy(controllers.right.position); hands.right.quaternion.copy(controllers.right.quaternion); })()`);
+    await ben.frames();
+    await his.set('trigger', 0);
+    await ann.$('telepTest.marks.clear()');
+    await ben.$('xr.hands.right.updatePinchValue(1)');
+    await ann.until('telepTest.marks.count === 1', 3000);
+    await sleep(800);
+    const pinched = await markOf(ann);
+    check('a bare hand points as well, with a pinch that is held', apart(pinched, byHand.at) < 0.05, { at: byHand.at, mark: pinched });
+    await ben.$('xr.hands.right.updatePinchValue(0)');
+    await ben.$(`xr.primaryInputMode = 'controller'`);
+    await sleep(300);
+    // Without depth, his ray ends on the picture, and how far off the thing is comes from her two pictures all the same.
+    await ben.$(`document.getElementById('deep').click()`);
+    const post = [0.14, -0.1, -0.8], left = [-0.0637 / 2, -0.017, -0.063], [c, s] = [Math.cos((11 * Math.PI) / 180), Math.sin((11 * Math.PI) / 180)];
+    const from = post.map((n, i) => n - left[i]), [sx, sy, sz] = [from[0], from[1] * c - from[2] * s, from[1] * s + from[2] * c];
+    await his.pointAt(`telepTest.screen.group.localToWorld(telepTest.camera.position.clone().set(${sx / -sz}, ${sy / -sz}, -1).multiplyScalar(telepTest.screen.distance))`);
+    await his.set('trigger', 1);
+    await sleep(1000);
+    const flat = await markOf(ann);
+    check('with 3D off, he points at the flat picture, and the mark is at the post', apart(flat, post) < 0.06, flat);
+    await his.set('trigger', 0);
+    await ben.$(`document.getElementById('deep').click()`);
+    await sleep(200);
+    console.log(`          marks are off: ${spread.join('; ')}`);
+    check('let go, his ring is gone, and her mark stays', !(await ben.$('telepTest.pointing.cursor.visible')) && !!(await markOf(ann)));
+    const stays = await markOf(ann);
+    await hers.look(-0.9);
+    check('looking elsewhere, an arrow tells her the way', await ann.until('telepTest.marks.tells', 1000));
+    await ann.shoot('34-the-way-to-the-mark');
+    check('and the mark hasn’t moved', apart(await markOf(ann), stays) < 0.001);
+    await hers.look(0);
+    check('looking at it, there is none', await ann.until('!telepTest.marks.tells', 1000));
+    const gone = Date.now();
+
+    // Not everything held is pointing, and not everyone can see it.
+    await his.button('b-button');
+    await his.pointAt('(() => { const p = telepTest.menu.panel; return p.mesh.localToWorld(p.mesh.position.clone().set(0, 0.24, 0)); })()');
+    await his.set('trigger', 1);
+    await sleep(500);
+    check('on the menu, holding does nothing of the kind', !(await ben.$('telepTest.hands.pointer')));
+    await his.set('trigger', 0);
+    await his.button('b-button');
+    check('ten seconds after, the mark is gone', await ann.until('telepTest.marks.count === 0', 12_000 - (Date.now() - gone) + 2000));
+    check('and his picture is whole again', await ann.until('telepTest.screen.clear < 0.03', 5000), await ann.$('telepTest.screen.clear'));
+    await ann.$('telepTest.renderer.xr.getSession().end()');
+    await ann.until(`document.getElementById('enter-vr').textContent === 'Enter VR'`);
+    await ann.click('#enter-vr');
+    await ben.until('[...telepTest.cameras.values()][0].turns.any && ![...telepTest.cameras.values()][0].room', 5000);
+    await sleep(500);
+    await pointsAt(ben, his, ann, [0.14, -0.1, -0.8]);
+    check('while she doesn’t see her room, he is told', await hint(ben, 'They don’t see their own room'), await ben.$('telepTest.readout.text'));
+    check('and she, how to see what he means', await hint(ann, 'They point at something in your room'), await ann.$('telepTest.readout.text'));
+    await his.set('trigger', 0);
+
+    // A headset whose browser says how its cameras sit: here as a Quest 3S's do.
+    await ann.$('telepTest.renderer.xr.getSession().end()');
+    await ann.$('Object.assign(madeUpQuest, { sits: [0, -0.013, -0.075], down: 6, tells: true })');
+    await ann.$(`document.getElementById('my-picture').click()`);
+    await ann.until('!telepTest.mine.on');
+    await ann.$(`document.getElementById('my-picture').click()`);
+    check('where the browser says how the cameras sit, that counts', await ann.until(says('gave', 'They look 6.0° down, and sit 63.7 mm apart')), await ann.text('gave'));
+    await ann.click('#enter-ar');
+    await ben.until('telepTest.feed.ready && telepTest.screen.picture.visible && [...telepTest.cameras.values()][0].turns.any && [...telepTest.cameras.values()][0].room', 8000);
+    await sleep(900);
+    const { at } = await pointsAt(ben, his, ann, [0.14, -0.1, -0.8]);
+    await ann.until('telepTest.marks.count === 1', 3000);
+    await sleep(700);
+    check('and the mark is at the post again', apart(await markOf(ann), at) < 0.04, { at, mark: await markOf(ann) });
+    // Whom she sends away can't mark anything any more.
+    await ann.$(`[...document.querySelectorAll('#viewers button')].find((b) => b.textContent === 'Stop sending').click()`);
+    check('sent away, his mark is gone at once', await ann.until('telepTest.marks.count === 0', 1000));
+    await ben.$('telepTest.link.point.send(Float64Array.of(1e6, 0, 0, -1, 1), [...telepTest.cameras.keys()][0])');
+    await sleep(400);
+    check('and he can’t put another one there', (await ann.$('telepTest.marks.count')) === 0);
+  },
+
   /** One headset that sees through its own eyes, by another page that sends back what it gets. */
   async echo({ check, device }) {
     const size = { width: 900, height: 700 };
@@ -609,6 +783,19 @@ const parts = {
     const off = (await sees(ben, 'red', 90)).map(([left]) => left).filter(Boolean).map(([x]) => Math.abs(x - post()[0])).sort((x, y) => x - y);
     check('and it stays put while he looks about, to within two degrees', off.length > 30 && off[Math.floor(off.length * 0.95)] < 2, { frames: off.length, usual: off[off.length >> 1], most: off[Math.floor(off.length * 0.95)] });
     console.log(`          his own post is off by ${off[off.length >> 1]?.toFixed(2)}° as a rule, 95% by at most ${off[Math.floor(off.length * 0.95)]?.toFixed(2)}°, after the way there and back`);
+
+    // What he points at in there is in his own room, and so is the mark: with one headset, someone can try that alone.
+    await ben.$('Object.assign(madeUpQuest, { turns: null, furnished: true, sits: [0, -0.017, -0.063] }); xr.quaternion.set(0, 0, 0, 1)');
+    await sleep(800);
+    for (const [name, place] of [['post', [0.14, -0.1, -0.8]], ['ball', [-0.15, -0.36, -0.75]]]) {
+      const { what, at } = await pointsAt(ben, wearer(ben), ben, place);
+      const marked = await ben.until('telepTest.marks.count === 1', 4000);
+      await sleep(900);
+      const mark = await markOf(ben);
+      check(`he points at his own ${name} in it, and is shown that in his room`, marked && apart(mark, at) < 0.05, { what, at, mark, off: apart(mark, at) });
+      await wearer(ben).set('trigger', 0);
+      await sleep(150);
+    }
   },
 
   /** Whoever holds the tablet sees what the headset does, once its wearer says so, and only as long. */
@@ -1568,7 +1755,7 @@ const parts = {
 const unknown = args.filter((name) => !(name in parts));
 try {
   if (unknown.length) throw new Error(`No part is called ${unknown.join(' or ')}: there are ${Object.keys(parts).join(', ')}.`);
-  const queue = args.length ? args : ['deep', 'pair', 'ways', 'devices', 'tablet', 'swing', 'back', 'echo', 'pin', 'vr']; // the longest first
+  const queue = args.length ? args : ['deep', 'point', 'pair', 'ways', 'devices', 'tablet', 'swing', 'back', 'echo', 'pin', 'vr']; // the longest first
   const run = async (name) => {
     const at = await bench(name);
     /** @type {any} */

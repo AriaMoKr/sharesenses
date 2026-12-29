@@ -216,6 +216,8 @@ export function createTurns() {
     get any() {
       return readings.length > 0;
     },
+    /** A time of this device's clock, by the camera's. @param {number} time */
+    theirs: (time) => time - clocks.apart,
     /** @param {{ t: number, q: number[] }} reading @param {number} arrived  by this device's clock, ms */
     add({ t, q }, arrived) {
       clocks.heard(t, arrived);

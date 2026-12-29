@@ -47,6 +47,10 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   the tablet: asks for that, and shows it. `pair-camera.js` (both front cameras, kept in step, sent as one picture
   twice as wide), `pair.js`, pure: which two they are, what makes a pair, when each eye may have its own. The headset's
   page has its own cameras as `mine` (`Mine` in camera-page.js), for its menu, and tells them which way its wearer faces.
+- Pointing in another headset's picture: `hands.js` tells which hand does, `pointing.js` finds what it means and sends it.
+  `matching.js`: the graphics chip compares the two pictures all along the ray's way across them. `point.js`, pure: that
+  way, the distances along it that fit best and fit each other, where the ray meets something, and where that is in the
+  other one's room. `marks.js`: the ring you see, and the marks and the arrow they do.
 - `menu.js` (the menu in VR, on common's `Panel`, and bare hands' small button for it) and `hands.js`
   (rays, buttons, gestures and sticks; pinning and dragging the picture). `viewer-page.js` gives the menu
   what to show (`showMenu`) and what its buttons do, by pressing the page's own switches where it has them.
@@ -69,14 +73,15 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - Messages on the layer's `watch` channel: a viewer sends `{ key, eyes, picture, sound }` (`eyes`: it has a camera to see
   through; `picture`, `sound`: false for what it doesn't want, sent again when that changes), and
   `{ key, done }` when it has seen enough; so does a tablet to a headset. A camera answers
-  `{ state: 'asking'|'allowed'|'refused', mm, front, on, sound, deep, placed, pair, points }` (`on`, `sound`: its camera is
+  `{ state: 'asking'|'allowed'|'refused', mm, front, on, sound, deep, placed, pair, points, room }` (`on`, `sound`: its camera is
   on, its microphone is; `deep`: it sends in 3D;
   `placed`: AR knows where the tablet is; `pair`: the picture is one for each eye, side by side; `points`: false while a
-  headset doesn't know which way it looks, as out of VR). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
+  headset doesn't know which way it looks, as out of VR; `room`: its wearer sees their own, and so what is marked there). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
   bytes for each reading of the motion sensor: the camera's time and a quaternion. On the `depth` channel, one
-  message for each picture in 3D: `depth.js`'s `Taken`.
+  message for each picture in 3D: `depth.js`'s `Taken`. On `point`, 40 bytes from who watches: the time by the clock of
+  who is watched, a place by their cameras, and whether it's still held.
 - `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly. `tools/made-up-quest.js`: a Quest's
-  cameras, likewise. `tools/echo.js`: a headset that sends back what it gets, for the e2e and `tools/partner.mjs`.
+  cameras, likewise; `furnished`, everything has a grain, and `hit` tells where a ray ends. `tools/echo.js`: a headset that sends back what it gets, for the e2e and `tools/partner.mjs`.
 - `.gitlab-ci.yml` publishes `public/` on GitLab Pages with every push to `main`: a push to GitLab puts the page online, for
   whoever may open it by the project's settings.
 - `docs/`: the README's sketches. GitHub and GitLab show them as images, so each has its own card, its own colours for
@@ -98,8 +103,17 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   wearer what is sent in a small canvas.
 - In a picture for each eye, each eye's plane is centred before that eye (`screen.split`), so that what is far away is far
   away. Pinned, both planes are where the picture is. `sizeOf()` is the size of one of the two, not of the video.
-- How far a Quest's cameras look down (`LOOKS_DOWN`, 11°) isn't confirmed. `adb shell dumpsys media.camera` would tell,
-  by `android.lens.poseRotation`.
+- How far a Quest's cameras look down (`LOOKS_DOWN`, 11°) isn't confirmed, nor where they sit (`USUAL_POSE`). `adb shell
+  dumpsys media.camera` would tell, by `android.lens.poseRotation` and `poseTranslation`; or the browser, by a track's
+  `lensRotation` and `lensTranslation`, which `poseOf` takes if they're there and can be right.
+- **What is pointed at is told by the cameras that saw it, at a time by their own clock** (`takenThere`), and the headset looks
+  up where its head was then (`trail`). Told as a direction in the room, it would be off by what the head did since.
+- **The ray meets a thing where it comes to be as far off as what is seen there**, and smoothly. Where that jumps, the ray goes
+  behind the thing's edge, and may come out again. Beside such an edge one camera sees what the other doesn't, so the
+  distances there are made up; hence `fits`. To change any of this, bench it on many spots, not on a few.
+- What the pointer means is known some frames after it was looked for; the ring goes along the ray meanwhile, by the last distance.
+- In one's own room the picture's planes are `glass`, to show the room while something is marked: set once for a session, as
+  it's another program for the chip.
 - After **Stop camera** the old session takes a moment to leave, and a headset may still ask in it.
   `join()`'s listeners ignore that (`over()`); noted, it was taken for served after a restart.
 - **The screen turns only with a new frame**, to where the camera pointed when that frame was taken. Then

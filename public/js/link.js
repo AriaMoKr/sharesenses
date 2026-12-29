@@ -35,6 +35,7 @@ export function store(name) {
  *   watch       messages about watching: a viewer asks { key }, a camera answers { state, mm, on, … }
  *   turn        which way the camera points, as it changes (turns.js)
  *   depth       in 3D: how far things are in each picture, and where the camera was (depth.js)
+ *   point       what a headset points at in another's picture (point.js)
  *   connection  the RTCPeerConnection to a peer, for its numbers and its senders
  *   send        a stream to one peer, with what it is ({ kind: 'picture' | 'sound' | 'voice' })
  *   onStream    (stream, peerId, kind): one has arrived
@@ -62,6 +63,7 @@ export function connect({ code, page }) {
     watch: session.channel('watch'),
     turn: session.channel('turn'),
     depth: session.channel('depth'),
+    point: session.channel('point'),
     /** @param {string} peerId @returns {RTCPeerConnection|null} */
     connection: (peerId) => room.getPeers()[peerId] ?? null,
     /** @param {MediaStream} stream @param {string} peerId @param {string} kind */

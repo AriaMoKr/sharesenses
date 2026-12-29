@@ -60,7 +60,7 @@ round. You hear the work, and they hear your tips from the tablet beside them.
 **Through each other's eyes.** [Two Quest 3s](#two-headsets) see in depth what the other one looks at, and their
 wearers hear each other. That could be an assistive technology, too. Someone who can't easily get to a place could
 see it through a friend who is there, and with [**Locked view**](#following-you-and-the-camera) on, without having to
-turn their head. And a helper far away could see just what you need a hand with.
+turn their head. And a helper far away could see just what you need a hand with, and [point at it](#pointing).
 
 ![You sit in a wheelchair at your table, someone else stands at theirs, and both of you wear a Quest 3. You see their cat in depth, they see your cup, and you hear each other.](docs/two-headsets.svg)
 
@@ -143,7 +143,7 @@ What it won't do as well:
 
 | | |
 |---|---|
-| Trigger, or a pinch | Puts the screen in front of you, at eye height, and lines the camera up with the way you face |
+| Trigger, or a pinch | Puts the screen in front of you, at eye height, and lines the camera up with the way you face. With two headsets, held on, it [points](#pointing) |
 | B or Y | Opens and closes the menu |
 | Thumbstick up, down | Larger, smaller |
 | Thumbstick left, right | Nearer, farther (it stays the same size to the eye) |
@@ -326,6 +326,23 @@ So two headsets can be used in other ways, too:
 With their picture off, the page has one button to go on with: **Show my own room**. In VR there is no room to see, only
 the dark.
 
+### Pointing
+
+Hold the trigger or a pinch, and aim at something you see through the other headset. A ring shows you what you point at,
+and they find a mark there, in their own room. A short pull still puts the picture before you.
+
+- The mark is at the thing itself, so it stays there as they turn, or come closer to it.
+- It stays for ten seconds after you let go. When they look elsewhere, an arrow tells them the way to it.
+- They have to see their own room for that, by **Show it in my room** or **Show my own room**. If your picture is before
+  them, their room shows through it meanwhile. If they can't see the mark, you are told.
+- Whoever may see through your headset may point, and nobody else.
+
+How far off a thing is comes from the two pictures: where they differ least along your ray, that is where it is. A bare
+wall has the distance of what is on it. Right at the edge of a thing it may be the wrong one of two, which the ring shows.
+
+With only one headset, the computer that stands in for the other sends your marks back to you. So what you point at in
+its picture is marked in your own room, where you can see how well the two fit.
+
 ## Life-size
 
 Things look life-size when the screen fills the same angle as the lens sees. The camera page sets the
@@ -421,7 +438,10 @@ On one Quest 3 (browser 158), with a page made for the test (2026-12-29):
   had depth.
 - **With a PC standing in for the second headset**, over home Wi-Fi, the whole way works. The PC got 30 pictures a second
   of 2560 × 960, at 11 Mbit/s as H265, as a rule 64 ms after the Quest had put them together (55 to 101 ms).
-- Not known yet: how it is between two headsets, and how far down their cameras look. The page takes that to be 11°.
+- Not known yet: how it is between two headsets, and how far down their cameras look. The page takes that to be 11°, and
+  that they sit 6 cm before the eyes, unless the browser says so (`lensRotation` and `lensTranslation`, which Meta has
+  [proposed](https://github.com/w3c/mediacapture-extensions/pull/167)). Below **What you send** it tells which it is. If
+  marks are all too high or too low by the same angle, this is why.
 
 In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 
@@ -447,6 +467,9 @@ In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 - **Two headsets:** both made up, one of them in a room that is known exactly. A post 80 cm from its wearer was
   within 0.1° of where it is, for each eye of the other. While its wearer looked about, the post stayed within 0.2° of
   its place as a rule, and within 0.5 to 0.9° 95% of the time.
+- **Pointing:** in a made-up room, a mark was within 1 cm of a ball and a post 80 cm away and within 4 cm of a spot on a
+  wall 3 m away, and as a rule within 3 cm of the post while its wearer's head swayed. Of 1500 spots there, chosen by
+  chance, 94% came out within a tenth of their distance, and as a rule within about 1%, also with a camera's noise.
 - **What is turned off takes no data.** Of 7 to 10 Mbit/s one way, 0.04 were left without the picture, and 0.002 without
   the voice, too. A microphone that is only muted goes on sending 0.01. The picture was back 0.2 to 0.35 s after it was
   turned on at the other end.
@@ -536,7 +559,7 @@ told to go past the warning (2026-12-29).
 ```bash
 npm test         # the logic, in Node
 npm run e2e      # both devices in headless Chrome, about a minute; --shots <folder> keeps pictures
-npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep, tablet, pair, ways, back or echo
+npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep, tablet, pair, ways, point, back or echo
 ```
 
 `CLAUDE.md` describes the files.

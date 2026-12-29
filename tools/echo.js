@@ -26,6 +26,8 @@
   let seen = -1;
   /** @type {((facing: number[]|null, t?: number) => void)|null} */
   let faces = null;
+  /** When it said which way its wearer faces, and when that was for whoever's own view it is, ms by the clock of each. @type {{ here: number, there: number }[]} */
+  const said = [];
   const each = () => {
     requestAnimationFrame(each);
     const its = window.telepTest;
@@ -46,11 +48,19 @@
     if (!faces) {
       faces = its.mine.faces;
       its.mine.faces = () => {};
+      // What they point at in this picture is in their own room: so they are told, as if someone here did.
+      its.mine.marked = (id, mark) => {
+        const step = mark && said.toSorted((a, b) => Math.abs(a.here - mark.t) - Math.abs(b.here - mark.t))[0];
+        if (step) its.link.point.send(Float64Array.of(step.there, ...mark.place, mark.held ? 1 : 0), id);
+      };
     }
     if (!from.turns.any) return faces(null);
     const [x, y, z, r] = from.turns.at(takenAt - (its.lag ?? 40));
     const [s, c] = [Math.sin(LOOKS_DOWN / 2), Math.cos(LOOKS_DOWN / 2)];
-    faces([x * c + r * s, y * c + z * s, z * c - y * s, r * c - x * s], performance.now());
+    const now = performance.now();
+    said.push({ here: now, there: from.turns.theirs(takenAt - (its.lag ?? 40)) });
+    if (said.length > 100) said.shift();
+    faces([x * c + r * s, y * c + z * s, z * c - y * s, r * c - x * s], now);
   };
   each();
 })();

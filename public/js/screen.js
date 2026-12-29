@@ -62,10 +62,27 @@ export function createScreen(texture) {
   }
   lay();
   const back = new THREE.Quaternion();
+  const skins = [picture.material, its];
 
   return {
     group,
     picture,
+    /** Whether your own room can show through it at all: once for each session, since the chip's program for it is another. @param {boolean} yes */
+    glass(yes) {
+      for (const skin of skins) {
+        if (skin.transparent === yes) continue;
+        skin.transparent = yes;
+        skin.needsUpdate = true;
+      }
+      this.clear = 0;
+    },
+    /** How much of what is behind it shows through, 0 to 1: once it's made of glass. */
+    get clear() {
+      return 1 - its.opacity;
+    },
+    set clear(share) {
+      for (const skin of skins) skin.opacity = 1 - share;
+    },
     get size() {
       return state.size;
     },

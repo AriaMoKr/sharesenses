@@ -47,6 +47,10 @@ export function createLabel({ width, lines, size = 46 }) {
 
   return {
     mesh,
+    /** What it says, or last said. */
+    get text() {
+      return shown;
+    },
     /** Shows `text`, or hides the plate when there is none. @param {string} text */
     show(text) {
       mesh.visible = !!text;

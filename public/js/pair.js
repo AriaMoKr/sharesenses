@@ -4,6 +4,7 @@
 // A Quest 3 looks out through two cameras about as far apart as eyes are. Both take 60 pictures a second,
 // and a page gets every second one of each. So the two streams are of the same moments, or always half a
 // beat apart, and which of the two it is can change when a picture is lost on its way.
+import { height, lookingOut, times, undo } from './turns.js';
 
 /**
  * What a Quest 3's front cameras see. Across: 1180 of its sensor's 1728 points ahead (read with Camera2),
@@ -11,6 +12,52 @@
  */
 export const LENS = 1180 / 864; // how far ahead, for half the width
 export const LOOKS_DOWN = (11 * Math.PI) / 180;
+
+/**
+ * How the two cameras sit on a headset, by its wearer's own directions: right, up, back.
+ * @typedef {object} Pose
+ * @property {number[]} sits  the middle between them, from the middle between the eyes, m
+ * @property {number[]} looks  which way they look, as in turns.js
+ * @property {number} apart  m
+ * @property {boolean} told  the browser says so
+ */
+/**
+ * As far as it's known for a Quest 3: 63.7 mm apart (github.com/CravApp/quest-face-masks/pull/3), and about so far down and before the eyes.
+ * A Quest 3S's were read from the headset: 1.3 cm down and 7.5 cm ahead, looking some 6° down (github.com/DavidJBarnes/wanly-console/pull/735).
+ * @type {Pose}
+ */
+export const USUAL_POSE = { sits: [0, -0.017, -0.063], looks: lookingOut([0, 0, 0, 1], LOOKS_DOWN), apart: 0.0637, told: false };
+
+/** What a browser says of one camera, or null. @param {any} settings @returns {{ at: number[], looks: number[] }|null} */
+function told(settings) {
+  const { lensTranslation: t, lensRotation: r } = settings ?? {};
+  const at = [t?.x, t?.y, t?.z];
+  const q = [r?.x, r?.y, r?.z, r?.w];
+  const length = Math.hypot(...q);
+  if (![...at, length].every(Number.isFinite) || !(length > 0.5)) return null;
+  const its = q.map((n) => n / length);
+  // Android turns the head's directions into the camera's, and those are right, down and ahead. A browser might turn
+  // them into those of WebXR. Whichever it is, the camera looks ahead, and it's down that it looks rather than up.
+  const ahead = [times(undo(its), [1, 0, 0, 0]), its].find(([, , , w]) => Math.abs(w) > 0.9);
+  return ahead ? { at, looks: height(ahead) > 0 ? undo(ahead) : ahead } : null;
+}
+
+/**
+ * How the two cameras sit, by their tracks' settings: `lensTranslation` and `lensRotation`, which Meta has proposed for
+ * browsers (github.com/w3c/mediacapture-extensions/pull/167). Where they aren't there, or can't be right, as usual.
+ * @param {any} left @param {any} right @returns {Pose}
+ */
+export function poseOf(left, right) {
+  const [a, b] = [told(left), told(right)];
+  if (!a || !b) return USUAL_POSE;
+  const apart = Math.abs(b.at[0] - a.at[0]);
+  const [, y, z] = a.at.map((n, i) => (n + b.at[i]) / 2);
+  const same = a.looks.reduce((sum, n, i) => sum + n * b.looks[i], 0) < 0 ? -1 : 1;
+  const sum = a.looks.map((n, i) => n + same * b.looks[i]);
+  const looks = sum.map((n) => n / Math.hypot(...sum));
+  if (apart < 0.05 || apart > 0.08 || Math.abs(y) > 0.06 || Math.abs(z) > 0.12 || height(looks) < -0.45) return USUAL_POSE;
+  return { sits: [0, y, -Math.abs(z)], looks, apart, told: true };
+}
 
 /** Two pictures farther apart than this are not of one pair, ms: each camera's next one comes after 33. */
 const APART_MS = 20;

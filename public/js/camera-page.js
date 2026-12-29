@@ -24,8 +24,9 @@ import { createMeter, describeSending } from './numbers.js';
 import { DEFAULT_MM, lensOf, readLens } from './optics.js';
 import { openPairCamera, whyNoPair } from './pair-camera.js';
 import { createTheirView } from './their-view.js';
-import { LOOKS_DOWN } from './pair.js';
-import { lookingOut, packTurn, pointing } from './turns.js';
+import { USUAL_POSE } from './pair.js';
+import { readPoint } from './point.js';
+import { packTurn, pointing, times } from './turns.js';
 import { KINDS, sendingSays, startSays, turnedOff, wanted as wantedBy } from './ways.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
@@ -87,6 +88,9 @@ const TROUBLE_MS = 10_000;
  * @property {{ id: string, name: string }|null} asking  who waits for an answer
  * @property {(id: string, yes: boolean) => void} decide
  * @property {(facing: number[]|null, t?: number) => void} faces  which way the wearer faces, and when (ms, by this page); null once that isn't known
+ * @property {import('./pair.js').Pose} pose  how its cameras sit
+ * @property {boolean} ownRoom  set by the headset's page: its wearer sees their own room, and so what is marked there
+ * @property {(id: string, mark: ReturnType<typeof readPoint>) => void} marked  set by it, too: someone points at something in their room, or no longer does (null)
  * @property {() => void} changed  set by the headset's page: something of this is different now
  */
 
@@ -233,7 +237,7 @@ export function open(code, shared = null, one = false) {
   /** Which way a headset's wearer faces. @type {Mine['faces']} */
   function faces(facing, t = performance.now()) {
     const known = pointed !== null;
-    pointed = facing && lookingOut(facing, LOOKS_DOWN);
+    pointed = facing && times(facing, mine.pose.looks);
     if (known !== !!pointed) answerAll();
     if (!pointed || !pair || one) return; // on a tablet its picture hangs nowhere
     const reading = packTurn(t, pointed);
@@ -689,6 +693,12 @@ export function open(code, shared = null, one = false) {
       }
       answer(v);
     });
+    if (pairs)
+      by.point.on((data, peer) => {
+        const v = viewers.get(peer.peerId);
+        const mark = readPoint(data);
+        if (mark && pair && v?.state === 'allowed' && v.wants.picture) mine.marked(v.id, mark);
+      });
     by.session.on('leave', (peer) => {
       const v = viewers.get(peer.peerId);
       if (over() || !v) return;
@@ -712,6 +722,7 @@ export function open(code, shared = null, one = false) {
   /** @param {Viewer} v */
   function leaves(v) {
     hush(v);
+    mine.marked(v.id, null);
     viewers.delete(v.id);
     enough();
     draw();
@@ -782,9 +793,9 @@ export function open(code, shared = null, one = false) {
   }
   const flowAll = () => watching().forEach(flow);
 
-  /** `on`, `sound`: the camera is on, the microphone is. `pair`: the picture is one for each eye, side by side. `points`: false while a headset doesn't know which way it does. @param {Viewer} v */
+  /** `on`, `sound`: the camera is on, the microphone is. `pair`: the picture is one for each eye, side by side. `points`: false while a headset doesn't know which way it does. `room`: its wearer sees their own. @param {Viewer} v */
   const answer = (v) =>
-    (link ?? shared)?.watch.send({ state: v.state, mm, front, on: picture?.getVideoTracks()[0]?.readyState === 'live', sound: speaks(), deep: !!deep, placed: knows.placed, ...(shared && { pair: !one, points: pointed !== null }) }, v.id);
+    (link ?? shared)?.watch.send({ state: v.state, mm, front, on: picture?.getVideoTracks()[0]?.readyState === 'live', sound: speaks(), deep: !!deep, placed: knows.placed, ...(shared && { pair: !one, points: pointed !== null, room: ownRoom }) }, v.id);
   const answerAll = () => viewers.forEach(answer);
 
   /** Yes is remembered; no takes that back, so a device sent away has to ask again.
@@ -799,6 +810,7 @@ export function open(code, shared = null, one = false) {
       takeBack(v);
       allowed.remove(v.key);
       hush(v);
+      mine.marked(v.id, null);
       v.state = 'refused';
       theirs?.gone(v.id);
       enough();
@@ -956,6 +968,7 @@ export function open(code, shared = null, one = false) {
   let trouble = '';
   let forgets = 0; // the timer for that
   let asksToHear = false;
+  let ownRoom = false;
   /** @type {Mine} */
   const mine = {
     pairs: !one,
@@ -981,6 +994,18 @@ export function open(code, shared = null, one = false) {
     },
     decide: (id, yes) => viewers.has(id) && decide(viewers.get(id), yes),
     faces,
+    get pose() {
+      return pair?.pose ?? USUAL_POSE;
+    },
+    get ownRoom() {
+      return ownRoom;
+    },
+    set ownRoom(yes) {
+      if (yes === ownRoom) return;
+      ownRoom = yes;
+      answerAll();
+    },
+    marked: () => {},
     changed: () => {},
   };
   say(OFF);

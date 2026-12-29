@@ -2,7 +2,8 @@
 // screen in front of you, pin it to a spot and drag it about, and set its size and distance.
 //
 //   trigger, or a pinch   on the menu: presses it. While pinning: leaves the picture there. On a pinned
-//                         picture: holds it, to drag it. Else: puts the screen in front of you
+//                         picture: holds it, to drag it. Else: puts the screen in front of you; or where you can
+//                         point at what another headset sees, held on, it points, and let go at once it does that
 //   B or Y                the menu; and a bare left hand's own menu gesture, a pinch with the palm up
 //   A or X                a pinned picture: back around you. Else: the usual size and distance
 //   grip                  the numbers
@@ -10,6 +11,8 @@
 import * as THREE from 'three';
 import { carry, reach, REACH, stand } from './pin.js';
 
+/** A press that is held for longer than this points, ms. */
+const HELD_MS = 300;
 const [A_OR_X, B_OR_Y] = [4, 5]; // of a controller's buttons
 const PALM_UP = 4; // of a bare hand's, which are gestures
 
@@ -30,6 +33,7 @@ const within = (x, { least, most }) => Math.min(most, Math.max(least, x));
  * @property {Hit|null} hit
  * @property {string|null} sliding  the menu's slider it holds
  * @property {Hit|null} grab  where it holds the pinned picture
+ * @property {number} since  when it was pressed beside everything else, where holding on points (ms); else 0
  * @property {{ menu: boolean, back: boolean }} down  its buttons, a frame ago
  */
 
@@ -45,9 +49,10 @@ const within = (x, { least, most }) => Math.min(most, Math.max(least, x));
  * @param {() => void} o.usual  its usual size and distance
  * @param {() => boolean} o.sized  whether it has a size and a distance to change, as a scene in 3D has not
  * @param {() => void} o.numbers  shows or hides the numbers
+ * @param {() => boolean} o.points  whether there is something to point at, in what another headset sees
  * @param {() => void} o.changed  something the menu shows has changed
  */
-export function createHands({ renderer, scene, screen, menu, head, facing, place, usual, sized, numbers, changed }) {
+export function createHands({ renderer, scene, screen, menu, head, facing, place, usual, sized, numbers, points, changed }) {
   const caster = new THREE.Raycaster();
   const to = new THREE.Vector3();
   /** @type {'no'|'aiming'|'pinned'} */
@@ -56,6 +61,8 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
   let aimer = null;
   /** How much farther along its ray than `reach` says. */
   let farther = 1;
+  /** How far the ray goes of a hand that points, m; undefined where it meets nothing. @type {number|undefined} */
+  let meets;
 
   /** @type {Hand[]} */
   const hands = [0, 1].map((i) => {
@@ -69,7 +76,7 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
     group.add(line);
     scene.add(group);
     /** @type {Hand} */
-    const hand = { source: null, bare: false, group, line, origin: new THREE.Vector3(), way: new THREE.Vector3(), hit: null, sliding: null, grab: null, down: { menu: false, back: false } };
+    const hand = { source: null, bare: false, group, line, origin: new THREE.Vector3(), way: new THREE.Vector3(), hit: null, sliding: null, grab: null, since: 0, down: { menu: false, back: false } };
     group.addEventListener('connected', (e) => {
       hand.source = e.data;
       hand.bare = isBare(e.data);
@@ -80,7 +87,11 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
       letGo(hand);
     });
     group.addEventListener('selectstart', () => press(hand));
-    group.addEventListener('selectend', () => letGo(hand));
+    group.addEventListener('selectend', () => {
+      const brief = hand.since && performance.now() - hand.since < HELD_MS;
+      letGo(hand);
+      if (brief) place();
+    });
     group.addEventListener('squeeze', numbers);
     return hand;
   });
@@ -90,7 +101,9 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
   function letGo(hand) {
     hand.sliding = null;
     hand.grab = null;
+    hand.since = 0;
   }
+  const pointer = () => hands.find((hand) => hand.source && hand.since && performance.now() - hand.since >= HELD_MS) ?? null;
 
   /** @param {Hand} hand */
   function press(hand) {
@@ -107,7 +120,11 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
     else if (hit?.on === 'picture') {
       for (const other of hands) other.grab = null;
       hand.grab = hit;
-    } else if (pinning === 'no' && !menu.open) place(); // beside the menu, a press does nothing
+    } else if (pinning === 'no' && !menu.open) { // beside the menu, a press does nothing
+      for (const other of hands) other.since = 0;
+      if (points()) hand.since = performance.now();
+      else place();
+    }
     changed();
   }
 
@@ -204,21 +221,31 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
       menu.open = false;
     },
     around,
+    /** The hand that points, if one does. @returns {{ origin: THREE.Vector3, way: THREE.Vector3 }|null} */
+    get pointer() {
+      return pointer();
+    },
+    /** How far off is what it points at. */
+    set meets(/** @type {number|undefined} */ far) {
+      meets = far;
+    },
     /** Each frame in VR, before drawing. @param {number} dt */
     update(dt) {
+      const points = pointer();
       menu.opener.visible = !menu.open && pinning !== 'aiming' && hands.some((hand) => hand.bare);
       /** @type {{ menu?: Hit, opener?: Hit, asks?: Hit, picture?: Hit }} */
       const over = {};
       for (const hand of hands) {
         readButtons(hand, dt);
         point(hand);
+        if (hand === points) hand.hit = null; // it goes through whatever hangs before that
         const { hit, grab } = hand;
         if (hit) over[hit.on] = hit;
         if (hit?.on === 'menu' && hand.sliding && menu.panel.elementAt(hit.u, hit.v)?.id === hand.sliding) menu.panel.click(hit.u, hit.v);
-        let far = hit?.far;
+        let far = hand === points ? meets : hit?.far;
         if (hand === aiming()) standAt(hand, (far = within(reach(hand.origin.toArray(), hand.way.toArray()) * farther, REACH)));
         else if (grab) standAt(hand, (far = grab.far), held(grab));
-        hand.line.visible = !!hand.source && (far !== undefined || menu.open || menu.asks.visible || nearOpener(hand));
+        hand.line.visible = !!hand.source && (far !== undefined || hand === points || menu.open || menu.asks.visible || nearOpener(hand));
         hand.line.scale.z = far ?? 1.5;
       }
       for (const [panel, hit] of /** @type {const} */ ([[menu.panel, over.menu], [menu.opener, over.opener], [menu.asks, over.asks]])) {

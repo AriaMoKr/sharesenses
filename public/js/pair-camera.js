@@ -4,7 +4,8 @@
 // Or only the left one, for a tablet to see through.
 import { whyNoCamera } from './cameras.js';
 import { lensOf } from './optics.js';
-import { bothCameras, createPairing, LENS } from './pair.js';
+import { bothCameras, createPairing, LENS, poseOf } from './pair.js';
+import { height } from './turns.js';
 
 /** Neither of these is in TypeScript's list yet. */
 const { MediaStreamTrackProcessor: Processor, MediaStreamTrackGenerator: Generator } = /** @type {any} */ (globalThis);
@@ -46,7 +47,7 @@ async function find() {
 
 /**
  * @param {{ onEnd: (why: unknown) => void, one?: boolean }} o  onEnd: the cameras were taken away for good, and not by `close`. one: only the left one
- * @returns {Promise<{ track: MediaStreamTrack, mm: number, describe: () => string, show: (g: CanvasRenderingContext2D) => void, close: () => void }>}
+ * @returns {Promise<{ track: MediaStreamTrack, mm: number, pose: import('./pair.js').Pose, describe: () => string, show: (g: CanvasRenderingContext2D) => void, close: () => void }>}
  */
 export async function openPairCamera({ onEnd, one = false }) {
   const two = await find();
@@ -185,16 +186,20 @@ export async function openPairCamera({ onEnd, one = false }) {
     close();
     throw err;
   }
+  const pose = poseOf(tracks[0]?.getSettings(), tracks[1]?.getSettings());
+  const down = `${pose.told ? 'They look' : 'The browser doesn’t say how far down they look, so that’s taken to be'} ${((-height(pose.looks) * 180) / Math.PI).toFixed(1)}°${pose.told ? ` down, and sit ${(pose.apart * 1000).toFixed(1)} mm apart` : ''}.`;
   return {
     track: out,
     mm: lensOf(LENS),
+    /** How they sit on the headset. */
+    pose,
     /** 'Each camera gives 1280 × 960, 30 a second, 99% of them at the same moment, 1.5 ms of work a pair.', since the last time it was asked. */
     describe() {
       const { pairs, together, left, work, since } = count;
       count = { pairs: 0, together: 0, left: 0, work: 0, since: performance.now() };
       if (!pairs) return '';
       if (one) return `The left camera gives ${WIDTH} × ${HEIGHT}, ${Math.round((pairs * 1000) / (count.since - since))} a second${left ? `; ${left} left out` : ''}.`;
-      return `Each camera gives ${WIDTH} × ${HEIGHT}, ${Math.round((pairs * 1000) / (count.since - since))} a second, ${Math.round((100 * together) / pairs)}% of them at the same moment, ${(work / pairs).toFixed(1)} ms of work a pair${left ? `; ${left} left out` : ''}.`;
+      return `Each camera gives ${WIDTH} × ${HEIGHT}, ${Math.round((pairs * 1000) / (count.since - since))} a second, ${Math.round((100 * together) / pairs)}% of them at the same moment, ${(work / pairs).toFixed(1)} ms of work a pair${left ? `; ${left} left out` : ''}. ${down}`;
     },
     /** What is sent, small, for whoever sends it: the left eye's. */
     show(small) {

@@ -5,7 +5,8 @@
 // sends it in 3D, the scene stands around you instead, at its real size (relief.js, stage.js). From another
 // headset the picture holds one for each eye, and hangs where its wearer looks; this one may be a camera for
 // that one at the same time (both.js). The picture and the sound can each be turned off here: then the camera is told,
-// and doesn't send them (ways.js).
+// and doesn't send them (ways.js). In another headset's picture you can point at things (pointing.js), and what someone
+// points at in yours is marked in your room (marks.js).
 import * as THREE from 'three';
 import { viewerKey } from './allowed.js';
 import { VOICE } from './cameras.js';
@@ -15,11 +16,14 @@ import { createGlance, SAMPLES } from './glance.js';
 import { createHands } from './hands.js';
 import { createLabel } from './label.js';
 import { connect, showLog, store } from './link.js';
+import { createMarks } from './marks.js';
 import { createMenu, OWN_ROOM } from './menu.js';
 import { createMeter, createPace, createTraffic, describePath, describeReceiving, describeTraffic } from './numbers.js';
-import { DEFAULT_MM, readLens, screenSize, viewAngles } from './optics.js';
-import { createTilt } from './pair.js';
+import { DEFAULT_MM, longAngle, readLens, screenSize, viewAngles } from './optics.js';
+import { createTilt, USUAL_POSE } from './pair.js';
 import { fromSlider, jumped, toSlider, WIDTH } from './pin.js';
+import { createTrail, inRoom } from './point.js';
+import { createPointing } from './pointing.js';
 import { createRelief } from './relief.js';
 import { createScreen, DISTANCE, SIZE } from './screen.js';
 import { createStage } from './stage.js';
@@ -37,6 +41,8 @@ const SETTLE = 15; // frames, for the headset to say where the head is
 const SLACK = 0.35; // radians the picture may turn before the words and the small button go along
 const STILL_FLAT_S = 3; // without depth for so long, it says what to do
 const TOLD_S = 6; // so long the words stand in your own room that the other one's cameras are off
+const CLEAR = 0.7; // so far your room shows through the picture while something is marked in it
+const CLEARS_S = 0.2;
 /** How much of the way to its edges you can face and still be looking at the picture, and the least of that: radians. */
 const AT_IT = 0.7;
 const LEAST = 0.17;
@@ -59,6 +65,7 @@ const DARK = new THREE.Color('#0b0d12');
  * @property {boolean} deep  whether it sends in 3D
  * @property {boolean} placed  in 3D: whether it knows where it is
  * @property {boolean} pair  whether its picture holds two, one for each eye: another headset
+ * @property {boolean} room  its wearer sees their own room, and so what is marked there
  * @property {ReturnType<typeof createTurns>} turns  which way it points
  * @property {number} since  when its picture came, in this page's seconds
  * @property {MediaStream|null} picture
@@ -356,8 +363,49 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     usual,
     sized: () => !inScene(),
     numbers: () => (showNumbers = !showNumbers),
+    points: () => canPoint && !!mine?.pairs && !!toShow() && current.pair && feed.ready,
     changed: () => showMenu(),
   });
+
+  // --- pointing: in the other one's picture, and in your room
+
+  const pointing = createPointing(renderer, feed.texture, (message) => current && link.point.send(message, current.id));
+  const marks = createMarks();
+  scene.add(pointing.cursor, marks.group);
+  /** Where your head has been, for what others point at in a picture of a moment ago. */
+  const trail = createTrail();
+  /** When the picture shown was taken, by the clock of whoever took it. */
+  let takenThere = 0;
+  let canPoint = true;
+  let warm = false;
+  /** The drawing goes on without, whatever goes wrong with it. @template T @param {() => T} it @returns {T|undefined} */
+  function trying(it) {
+    if (!canPoint) return undefined;
+    try {
+      return it();
+    } catch (err) {
+      canPoint = false;
+      console.warn('telep: there is no pointing any more', err);
+      return undefined;
+    }
+  }
+  function noMarks() {
+    marks.clear();
+    trail.clear();
+  }
+  if (mine)
+    mine.marked = (id, mark) => {
+      if (!mark) return marks.drop(id);
+      const then = renderer.xr.isPresenting && trail.at(mark.t);
+      if (then) marks.put(id, inRoom(then, mine.pose, mark.place), mark.held);
+    };
+  /** What there is to say about it, or ''. */
+  function aboutPointing() {
+    if (!ownRoom && marks.count) return 'They point at something in your room. To see where,\nleave, and choose “Show it in my room”.';
+    if (!hands.pointer || !current?.pair) return '';
+    if (!current.turns.any) return 'They aren’t in VR, or in their own room:\nyou can’t point at anything there now.';
+    return current.room ? '' : 'They don’t see their own room now,\nand so not what you point at.';
+  }
   /** Whether you're in the scene in 3D, where everything is as large and as far as it is. */
   const inScene = () => !!current?.deep && follow.deep && !hands.pinned;
   // A browser can't well ask for the microphone in VR, so there it's only for whom it was allowed before.
@@ -449,11 +497,16 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       try {
         const session = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor', 'hand-tracking'] });
         ownRoom = mode === 'immersive-ar';
+        if (mine) mine.ownRoom = ownRoom;
+        screen.glass(ownRoom);
         scene.background = ownRoom ? null : DARK;
         ground.visible = !ownRoom;
         session.addEventListener('end', () => {
           drawWays(false);
           ownRoom = false;
+          if (mine) mine.ownRoom = false;
+          screen.glass(false);
+          noMarks();
           scene.background = DARK;
           ground.visible = true;
           showNumbers = false;
@@ -471,7 +524,10 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
         drawWays(true);
         placeIn = SETTLE;
         // The headset's own recentring (holding its button) moves everything: bring the screen along.
-        renderer.xr.getReferenceSpace()?.addEventListener('reset', () => (placeIn = SETTLE));
+        renderer.xr.getReferenceSpace()?.addEventListener('reset', () => {
+          placeIn = SETTLE;
+          noMarks(); // they'd be elsewhere now
+        });
       } catch (err) {
         $('viewer-note').textContent = `${name} didn’t work: ${err.message}`;
       }
@@ -496,7 +552,11 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     const inVR = renderer.xr.isPresenting;
     const was = placeIn && hands.pinned ? whereHead() : null;
     findHead(frame);
-    if (mine && inVR && (tells = !tells)) mine.faces(facing.toArray(), /** @type {any} */ (frame)?.predictedDisplayTime ?? performance.now() + AHEAD_MS);
+    if (mine && inVR) {
+      const now = /** @type {any} */ (frame)?.predictedDisplayTime ?? performance.now() + AHEAD_MS;
+      if ((tells = !tells)) mine.faces(facing.toArray(), now);
+      trail.add(now, head.toArray(), facing.toArray());
+    }
     if (inVR) {
       if (was && jumped(was, whereHead(), dt)) {
         hands.carry(was, whereHead());
@@ -537,21 +597,35 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     else {
       if (feed.frame !== aimedFor) {
         way = current.turns.at(feed.takenAt - lag);
+        takenThere = current.turns.theirs(feed.takenAt - lag);
         aimedFor = feed.frame;
         lookSoon = true;
         if (!follow.lock) screen.face(aim.turn(way));
       }
       if (follow.lock) screen.face(aim.lock(way, dt)); // which goes on between two frames
     }
-    screen.split(pair, pair && inVR && follow.deep && fits() ? eachEye : null);
+    const deepPair = pair && inVR && follow.deep && fits();
+    screen.split(pair, deepPair ? eachEye : null);
+    const points = pair && inVR && !hands.pinned && current.turns.any ? hands.pointer : null;
+    const wide = Math.tan(longAngle(current?.mm ?? DEFAULT_MM) / 2);
+    hands.meets = trying(() => pointing.aim(points, { head, eyes: eachEye, deep: deepPair, group: screen.group, distance: screen.distance, size: screen.size, wide, high: wide * (screen.picture.scale.y / screen.picture.scale.x), apart: USUAL_POSE.apart }, facing));
+    marks.group.visible = ownRoom;
+    if (inVR) marks.update(head, facing, dt);
+    // What they point at may be behind their picture.
+    if (ownRoom) screen.clear += ((marks.count ? CLEAR : 0) - screen.clear) * (1 - Math.exp(-dt / CLEARS_S));
     menu.asks.visible = inVR && !menu.open && !!mine?.asking;
     hang();
     menu.update();
     const its = allowing();
     offFor = !there && its?.pair && !its.on ? offFor + dt : 0;
     words.show(there && current.on ? '' : inVR ? wordsInVR() : status());
-    readout.show(hands.hint || (mine?.trouble ? `Your ${mine.trouble} didn’t start.\nOutside VR, this page says why.` : '') || (there && deep && inVR ? tip() : '') || (showNumbers ? numbers : ''));
+    readout.show(hands.hint || (inVR && aboutPointing()) || (mine?.trouble ? `Your ${mine.trouble} didn’t start.\nOutside VR, this page says why.` : '') || (there && deep && inVR ? tip() : '') || (showNumbers ? numbers : ''));
     renderer.render(scene, camera);
+    if (pair && !warm) {
+      warm = true;
+      trying(pointing.warm);
+    }
+    if (lookSoon && points) trying(() => pointing.look(takenThere));
     if (lookSoon && canLook) {
       try {
         look(); // now that the frame is in the texture
@@ -606,7 +680,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   link.session.on('join', (peer) => {
     if (peer.page !== 'camera' && peer.page !== 'both') return;
     /** @type {Camera} */
-    const c = { id: peer.peerId, name: peer.name ?? 'the camera', state: '', on: true, sounds: true, mm: DEFAULT_MM, front: false, deep: false, placed: false, pair: false, turns: createTurns(), since: 0, picture: null, sound: null };
+    const c = { id: peer.peerId, name: peer.name ?? 'the camera', state: '', on: true, sounds: true, mm: DEFAULT_MM, front: false, deep: false, placed: false, pair: false, room: false, turns: createTurns(), since: 0, picture: null, sound: null };
     cameras.set(c.id, c);
     ask(c);
     draw();
@@ -634,6 +708,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       }
     }
     c.placed = !!answer.placed;
+    c.room = !!answer.room;
     if (answer.points === false) c.turns = createTurns(); // its wearer left VR: where it pointed last means nothing now
     if (c.deep !== !!answer.deep || c.pair !== !!answer.pair) {
       c.deep = !!answer.deep;
@@ -811,7 +886,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
 
   // For tools/e2e.mjs.
   if (globalThis.telepTest) {
-    Object.assign(globalThis.telepTest, { renderer, scene, camera, screen, relief, stage, words, readout, feed, speaker, cameras, link, menu, hands });
+    Object.assign(globalThis.telepTest, { renderer, scene, camera, screen, relief, stage, words, readout, feed, speaker, cameras, link, menu, hands, pointing, marks });
     Object.defineProperties(globalThis.telepTest, { numbers: { get: () => numbers }, lag: { get: () => (learned ? lag : null) } });
   }
 }
