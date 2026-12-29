@@ -34,7 +34,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   one the depth and the camera's place). `depth.js`, pure: the depth as a grid, its edges sharpened, and packed.
   `steady.js`, pure: evens out what the depth wavers by. `strip.js`: the number written into each picture, and
   how to read it, for both ends' shaders.
-- In 3D, on the headset: `relief.js` (the picture laid over its depth, by the graphics chip) and `stage.js`,
+- In 3D, on the headset: `relief.js` (the picture laid over its depth, by the graphics chip), `edges.js` (where
+  things end in it, worked out by the chip for each picture) and `stage.js`,
   pure (where the scene stands around you, and when it takes you along). `depth-worker.js` unpacks the depth
   off the page's thread. `aside.js`: small pictures worked out on the side, for `relief.js` and `glance.js`.
 - `viewer-page.js`: the headset: asking the camera, the scene, VR and AR, the sound both ways.
@@ -97,6 +98,11 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   a moment. AR may only be started within some 5 s of a tap.
 - Asked for depth that wasn't granted, `getDepthInformation` throws. ARCore's depth is smoothed over edges;
   `sharpened` undoes that, or things would trail skirts.
+- **By a step in the depth there are two surfaces**, the near thing's and that of what is behind, each going on past
+  the step. The depth only says where to look; the picture's colours say where the near one ends (`edges.js`).
+  Only corners by no step have the depth's own value, so that what is drawn beside them joins on.
+- The scene's outlines are smoothed by `alphaToCoverage`. Don't give its material blending as well: on an NVIDIA chip
+  under Windows, adding up only the alpha mixed samples of neighbours, seen as hairlines along the cells.
 - A message of up to 16 kB goes out at once; Trystero first asks the other side about a larger one. So a
   depth that would be larger is packed in coarser steps.
 - After Stop and Start the headset finds the camera within half a second, unless Trystero's goodbye was lost,

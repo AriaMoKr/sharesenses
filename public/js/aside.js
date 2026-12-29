@@ -7,14 +7,15 @@ export const createTarget = (width, height) => new THREE.WebGLRenderTarget(width
 /**
  * What fills a target as `fragmentShader` says; `at` tells it where, 0 to 1 from the lower left.
  * @param {string} fragmentShader @param {Record<string, THREE.IUniform>} uniforms
+ * @param {string[]} [outs]  what it gives, for a target that takes several at once
  */
-export function createFilling(fragmentShader, uniforms) {
+export function createFilling(fragmentShader, uniforms, outs = ['colour']) {
   const scene = new THREE.Scene();
   const material = new THREE.RawShaderMaterial({
     uniforms,
     glslVersion: THREE.GLSL3,
     vertexShader: 'precision highp float; in vec3 position; in vec2 uv; out vec2 at; void main() { at = uv; gl_Position = vec4(position, 1.0); }',
-    fragmentShader: `precision highp float; precision highp int; precision highp sampler2D; in vec2 at; out vec4 colour; ${fragmentShader}`,
+    fragmentShader: `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; in vec2 at; ${outs.map((name, i) => `layout(location = ${i}) out vec4 ${name};`).join(' ')} ${fragmentShader}`,
     depthTest: false,
     depthWrite: false,
   });

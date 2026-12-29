@@ -24,7 +24,7 @@
     knowsPlace: true,
     knowsDepth: true,
     measures: true,
-    /** Whether distances wander and edges tremble, as ARCore's do: by some 2.5% and a cell. */
+    /** Whether distances wander and edges tremble, as ARCore's do: by some 2.5% and a cell. 'edges' for those alone. */
     rough: false,
     /** A new depth map comes with every so many pictures, and the last one again with the others. */
     every: 1,
@@ -81,7 +81,7 @@
     if (madeUp.rough) for (const it of [far, sideways, upwards]) it.next();
     for (let i = 0; i < exact.length; i++) {
       let [c, r, more] = [i % COLS, Math.floor(i / COLS), 1];
-      if (madeUp.rough) [c, r, more] = [c + 1.2 * sideways.at(c, r), r + 1.2 * upwards.at(c, r), 1 + 0.025 * far.at(c, r)];
+      if (madeUp.rough) [c, r, more] = [c + 1.2 * sideways.at(c, r), r + 1.2 * upwards.at(c, r), madeUp.rough === 'edges' ? 1 : 1 + 0.025 * far.at(c, r)];
       const u = ((c + 0.5) / COLS - CUT) / (1 - 2 * CUT);
       exact[i] = more * ahead(eye, axes, 2 * u - 1, 1 - (2 * (r + 0.5)) / ROWS);
     }

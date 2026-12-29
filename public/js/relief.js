@@ -13,8 +13,9 @@
 import * as THREE from 'three';
 import { createFilling, createTarget, drawAside } from './aside.js';
 import { ABOUT, isWithin } from './depth.js';
+import { CHOSEN, createEdges, TELL } from './edges.js';
 import { createMedian } from './numbers.js';
-import { READ_STRIP, SHARE } from './strip.js';
+import { READ_STRIP } from './strip.js';
 import { createClocks } from './turns.js';
 
 /** How many pictures are kept: what goes with one can come so many pictures later. */
@@ -26,107 +27,106 @@ const SPACE = 0;
 const FLAT = 1;
 const SPOT = 2;
 
-const VERTEX = `
-uniform sampler2D strips;
-uniform int turn;
-uniform highp sampler2D frames;
-uniform highp sampler2DArray depths;
-uniform ivec2 size;
+/**
+ * A surface over the depth's cells, two triangles between any four of them. By a step there are two: what is
+ * behind, which goes on under the near thing and only there comes up to it, and over it the near thing itself,
+ * to be cut out. Elsewhere the second one is left out.
+ */
+const VERTEX = `${CHOSEN}
+uniform sampler2D surfaces;
 uniform int way;
 uniform bool turns;
 uniform float far;
 uniform float scale;
 uniform vec4 sheet;
 uniform float mid;
-out vec2 cell;
+out vec2 there;
 out vec3 at;
-flat out int layer;
 flat out int slot;
-
-vec4 told(int number, int what) { return texelFetch(frames, ivec2(what, number), 0); }
-vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+flat out int side;
 
 void main() {
-  // The newest picture that is complete, and the one whose depth it has: its own, or one a little before.
-  int now = 0;
-  int least = 256;
-  slot = -1;
-  for (int i = 0; i < ${SLOTS}; i++) {
-    vec4 strip = texelFetch(strips, ivec2(i, 0), 0);
-    int number = int(strip.r * 255.0 + 0.5);
-    int age = (turn - int(strip.b * 255.0 + 0.5) + 256) % 256;
-    if (strip.g > 0.5 && age < least && told(number, 3).x > 0.5) {
-      least = age;
-      slot = i;
-      now = number;
+  ivec4 its = chosen();
+  slot = its.x;
+  there = vec2(0.0);
+  at = vec3(0.0);
+  ivec2 squares = size - 1;
+  int square = gl_VertexID / 6;
+  int corner = gl_VertexID % 6;
+  bool before = square >= squares.x * squares.y;
+  if (before) square -= squares.x * squares.y;
+  ivec2 first = ivec2(square % squares.x, square / squares.x);
+
+  // How near the two are, where there is a step, on average over the corners that are by it.
+  vec3 both = vec3(0.0);
+  if (its.w >= 0 && way != ${FLAT}) {
+    for (int i = 0; i < 4; i++) {
+      vec3 one = texelFetch(surfaces, first + ivec2(i & 1, i >> 1), 0).xyz;
+      both += vec3(one.xy, 1.0) * one.z;
     }
   }
-  if (slot < 0) {
+  bool stepped = both.z > 0.5;
+  side = stepped ? (before ? 1 : -1) : 0;
+  if (slot < 0 || (before && !stepped)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  int from = int(told(now, 3).y + 0.5);
-  layer = int(told(from, 1).w + 0.5) - 1;
 
-  // 1 / distance, and the way there.
-  float near = layer < 0 ? 1.0 / far : texelFetch(depths, ivec3(gl_VertexID % size.x, gl_VertexID / size.x, layer), 0).r;
-  vec2 where = vec2(2.0 * position.x - 1.0, 1.0 - 2.0 * position.y);
-  vec4 lens = told(from, 2);
-  vec3 ahead = vec3((where + lens.zw) / lens.xy, -1.0);
-
-  cell = position.xy * vec2(size) - 0.5;
-  at = vec3(position.xy, 1.0);
+  ivec2 cell = first + ivec2(corner == 2 || corner == 3 || corner == 5, corner == 1 || corner == 4 || corner == 5);
+  there = mix(mix((vec2(cell) + 0.5) / vec2(size), vec2(0.0), equal(cell, ivec2(0))), vec2(1.0), equal(cell, squares)); // the outermost, at the picture's edges
+  float near = its.w < 0 ? 1.0 / far : texelFetch(depths, ivec3(cell, its.w), 0).r; // 1 / distance
+  if (stepped) {
+    // The corners that aren't by it have their own depth, to join what is drawn beside them. But the near thing
+    // goes on past a corner of what is behind.
+    vec3 here = texelFetch(surfaces, cell, 0).xyz;
+    vec2 usual = both.xy / both.z;
+    if (here.z > 0.5) near = before ? here.x : here.y;
+    else if (before && abs(near - usual.x) > abs(near - usual.y)) near = usual.x;
+  }
+  at = shown(its, there, near);
+  vec3 to = ahead(its.z, there);
   vec3 p;
   if (way == ${SPACE}) {
-    p = turned(told(from, 0), ahead / near) + told(from, 1).xyz;
-    if (from != now) {
-      // Where this picture shows it, taken from somewhere else.
-      vec3 its = turned(told(now, 0) * vec4(-1.0, -1.0, -1.0, 1.0), p - told(now, 1).xyz);
-      vec4 lens = told(now, 2);
-      vec2 on = lens.xy * its.xy / max(-its.z, 1e-3) - lens.zw;
-      at = vec3(0.5 + 0.5 * on.x, 0.5 - 0.5 * on.y, -its.z);
-    }
+    p = turned(told(its.z, 0), to / near) + told(its.z, 1).xyz;
   } else if (way == ${FLAT}) {
-    p = vec3(ahead.xy * scale, -1.0) * far;
-    if (turns) p = turned(told(now, 0), p);
+    at = vec3(there, 1.0);
+    p = vec3(to.xy * scale, -1.0) * far;
+    if (turns) p = turned(told(its.y, 0), p);
   } else {
     // As deep as it would look from where the picture is life-size, but never more than a third of its width.
     float most = 0.3 * sheet.x;
-    float lift = layer < 0 ? 0.0 : most * tanh((near / mid - 1.0) * 0.5 * sheet.x * lens.x / most);
-    p = vec3(0.5 * where * sheet.xy, lift * sheet.w) + vec3(0.0, sheet.z, 0.0);
+    float lift = its.w < 0 ? 0.0 : most * tanh((near / mid - 1.0) * 0.5 * sheet.x * told(its.z, 2).x / most);
+    at = vec3(there, 1.0);
+    p = vec3((there.x - 0.5) * sheet.x, (0.5 - there.y) * sheet.y + sheet.z, lift * sheet.w);
   }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
-const FRAGMENT = `
-uniform highp sampler2DArray pictures;
-uniform highp sampler2DArray depths;
-uniform ivec2 size;
-uniform int way;
-in vec2 cell;
+const FRAGMENT = `${CHOSEN}
+${TELL}
+in vec2 there;
 in vec3 at;
-flat in int layer;
 flat in int slot;
+flat in int side;
 out vec4 colour;
 
 void main() {
-  if (at.z <= 0.0 || at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) discard;
-  vec2 on = at.xy;
-  if (layer >= 0 && way != ${FLAT}) {
-    // Between a thing and what is behind it, the surface is stretched over what the camera couldn't see.
-    // There it shows more of what is behind, from a cell farther on, rather than the thing smeared out.
-    ivec2 a = clamp(ivec2(floor(cell)), ivec2(0), size - 1);
-    ivec2 b = min(a + 1, size - 1);
-    float n00 = texelFetch(depths, ivec3(a, layer), 0).r;
-    float n10 = texelFetch(depths, ivec3(b.x, a.y, layer), 0).r;
-    float n01 = texelFetch(depths, ivec3(a.x, b.y, layer), 0).r;
-    float n11 = texelFetch(depths, ivec3(b, layer), 0).r;
-    if (max(max(n00, n10), max(n01, n11)) > 1.2 * min(min(n00, n10), min(n01, n11)))
-      on -= normalize(vec2(n10 + n11 - n00 - n01, n01 + n11 - n00 - n10) + 1e-6) / vec2(size);
+  if (!within(at)) discard;
+  colour = vec4(picture(at.xy, slot), 1.0);
+  if (side != 0) {
+    vec2 point = 1.0 / vec2(textureSize(pictures, 0).xy);
+    float near = nearness(around(at.xy, point, slot), there);
+    if (side > 0) {
+      // The near thing, up to its outline: as much of a point as is on it.
+      colour.a = clamp((near - 0.5) / max(fwidth(near), 1e-3) + 0.5, 0.0, 1.0);
+      if (colour.a < 0.02) discard;
+    } else {
+      // Behind it, what the camera couldn't see: more of what is beside it. That begins a little before the
+      // outline, where a point of the picture still has something of the near thing's colour.
+      for (int i = 0; i < 4; i++) near = max(near, nearness(picture(at.xy + 2.0 * point * (vec2(i & 1, i >> 1) * 2.0 - 1.0), slot), there));
+      colour.rgb = mix(colour.rgb, texture(behind, there).rgb, smoothstep(0.2, 0.5, near));
+    }
   }
-  on = clamp(on, 0.0, 1.0);
-  // The picture's part of the frame, clear of the strip.
-  colour = vec4(textureLod(pictures, vec3(on.x, max(1.0 - on.y * ${1 - SHARE}, ${SHARE + 0.004}), float(slot)), 0.0).rgb, 1.0);
 }`;
 
 /** What came with a picture, its depth as depth-worker.js gives it. @typedef {Omit<import('./depth.js').Taken, 'grid'> & { map: import('./depth-worker.js').Map|null }} Taken */
@@ -148,13 +148,11 @@ export function createRelief(renderer, texture) {
   const readStrip = createFilling(`uniform sampler2D picture; uniform float order; ${READ_STRIP} void main() { colour = strip(picture); colour.b = order; }`, { picture: { value: texture }, order });
   const copy = createFilling('uniform sampler2D picture; void main() { colour = vec4(textureLod(picture, at, 0.0).rgb, 1.0); }', { picture: { value: texture } });
   const nothing = createFilling('void main() { colour = vec4(0.0); }', {});
+  const newest = { value: 0 }; // the last one's place in the order
+  const edges = createEdges(renderer, { strips: strips.texture, turn: newest, frames, pictures: pictures.texture, slots: SLOTS });
+  let stale = true; // there is another picture, or more is known of one
   const uniforms = {
-    pictures: { value: pictures.texture },
-    strips: { value: strips.texture },
-    turn: { value: 0 },
-    frames: { value: frames },
-    depths: { value: /** @type {THREE.Texture|null} */ (null) },
-    size: { value: new THREE.Vector2() },
+    ...edges.uniforms,
     way: { value: SPACE },
     turns: { value: true },
     far: { value: 4 },
@@ -162,32 +160,28 @@ export function createRelief(renderer, texture) {
     sheet: { value: new THREE.Vector4() },
     mid: { value: 0.5 },
   };
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, glslVersion: THREE.GLSL3, side: THREE.DoubleSide });
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    glslVersion: THREE.GLSL3,
+    side: THREE.DoubleSide,
+    // Along an outline a point is part of both: of its samples, so many show the near thing.
+    alphaToCoverage: true,
+  });
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
   mesh.frustumCulled = false;
   mesh.visible = false;
 
-  /** A surface with a corner for each of the grid's cells, the outermost at the picture's edges. @param {number} cols @param {number} rows */
+  /** For depths of so many cells. The shader makes the corners by itself: they need no more than counting. @param {number} cols @param {number} rows */
   function shape(cols, rows) {
-    const corners = new Float32Array(cols * rows * 3);
-    const along = (i, n) => (i === 0 ? 0 : i === n - 1 ? 1 : (i + 0.5) / n);
-    for (let i = 0; i < cols * rows; i++) {
-      corners[3 * i] = along(i % cols, cols);
-      corners[3 * i + 1] = along(Math.floor(i / cols), rows);
-    }
-    const between = [];
-    for (let r = 0; r < rows - 1; r++) for (let i = r * cols; i < (r + 1) * cols - 1; i++) between.push(i, i + cols, i + 1, i + 1, i + cols, i + cols + 1);
-    mesh.geometry.dispose();
-    mesh.geometry = new THREE.BufferGeometry();
-    mesh.geometry.setAttribute('position', new THREE.BufferAttribute(corners, 3));
-    mesh.geometry.setIndex(between);
+    mesh.geometry.setDrawRange(0, 2 * 6 * (cols - 1) * (rows - 1));
     depths?.dispose();
     depths = new THREE.DataArrayTexture(new Float32Array(cols * rows * LAYERS), cols, rows, LAYERS);
     depths.format = THREE.RedFormat;
     depths.type = THREE.FloatType;
     depths.needsUpdate = true;
-    uniforms.depths.value = depths;
-    uniforms.size.value.set(cols, rows);
+    edges.shape(depths, cols, rows);
   }
   shape(16, 10); // for a picture without depth
 
@@ -259,6 +253,33 @@ export function createRelief(renderer, texture) {
     );
   }
 
+  /** Keeps the picture that has come. @param {number} width @param {number} height */
+  function keep(width, height) {
+    version = texture.version;
+    stale = true;
+    if (pictures.width !== width || pictures.height !== height) {
+      pictures.setSize(width, height, SLOTS);
+      wipe = true;
+    }
+    if (wipe) {
+      strips.scissorTest = false;
+      strips.viewport.set(0, 0, SLOTS, 1);
+      drawAside(renderer, strips, nothing);
+      strips.scissorTest = true;
+      wipe = false;
+    }
+    do slot = (slot + 1) % SLOTS;
+    while (slot === seen?.slot);
+    turn = (turn + 1) % 256;
+    order.value = turn / 255;
+    newest.value = turn;
+    strips.viewport.set(slot, 0, 1, 1);
+    strips.scissor.copy(strips.viewport);
+    drawAside(renderer, strips, readStrip);
+    drawAside(renderer, pictures, copy, slot);
+    readNumbers();
+  }
+
   /** @param {number} way @param {ArrayLike<number>} at @param {ArrayLike<number>} q */
   function stand(way, at, q) {
     uniforms.way.value = way;
@@ -310,6 +331,7 @@ export function createRelief(renderer, texture) {
       // Those to come had these numbers the last time round, and aren't to be taken for them.
       for (let i = 1; i <= 100; i++) if ((number + i) % 256 !== kept?.number) forget((number + i) % 256);
       frames.needsUpdate = true;
+      stale = true;
       find();
     },
     /** Another camera, or the same one started anew. */
@@ -319,36 +341,16 @@ export function createRelief(renderer, texture) {
       owners.fill(null);
       slots = [];
       deepest = seen = null;
-      wipe = true;
+      wipe = stale = true;
       round++;
       delay.clear();
       clocks.clear();
     },
-    /** Each time it is drawn: keeps the picture that has come. @param {number} width @param {number} height  of the frames */
+    /** Each time it is drawn: keeps the picture that has come, and finds the edges in the one on show. @param {number} width @param {number} height  of the frames */
     look(width, height) {
-      if (texture.version === version || !width || !height) return;
-      version = texture.version;
-      if (pictures.width !== width || pictures.height !== height) {
-        pictures.setSize(width, height, SLOTS);
-        wipe = true;
-      }
-      if (wipe) {
-        strips.scissorTest = false;
-        strips.viewport.set(0, 0, SLOTS, 1);
-        drawAside(renderer, strips, nothing);
-        strips.scissorTest = true;
-        wipe = false;
-      }
-      do slot = (slot + 1) % SLOTS;
-      while (slot === seen?.slot);
-      turn = (turn + 1) % 256;
-      order.value = turn / 255;
-      uniforms.turn.value = turn;
-      strips.viewport.set(slot, 0, 1, 1);
-      strips.scissor.copy(strips.viewport);
-      drawAside(renderer, strips, readStrip);
-      drawAside(renderer, pictures, copy, slot);
-      readNumbers();
+      if (texture.version !== version && width && height) keep(width, height);
+      if (stale) edges.find();
+      stale = false;
     },
     /** The scene, at its own size. @param {number[]} spot  where the camera's measure begins in the room @param {number[]} q  how it is turned there @param {number} far  for a picture without depth, m */
     fill(spot, q, far) {

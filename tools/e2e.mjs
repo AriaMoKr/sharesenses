@@ -716,6 +716,40 @@ const parts = {
         if (shares.length >= ${count}) finish();
       };
     })`);
+    /**
+     * For so many pictures, how far the post's right side is from where it is, in degrees: in each row, where its
+     * colour ends, against its corners. (Of the left face the tablet sees a sliver, a cell or two of its depth.)
+     * And how many points beside the post have its colour too, %.
+     */
+    const outline = (count = 20) => viewer.$(`new Promise((done) => {
+      const T = telepTest, { renderer } = T, gl = renderer.getContext(), V = T.camera.position.constructor, draw = (renderer.plain ??= renderer.render.bind(renderer));
+      const off = [];
+      let n = 0, last = null, beyond = 0, looked = 0;
+      const finish = () => { clearTimeout(late); renderer.render = draw; off.sort((a, b) => a - b); done({ usual: off[off.length >> 1], most: off[Math.floor(off.length * 0.95)], rows: off.length, smeared: (100 * beyond) / looked }); };
+      const late = setTimeout(finish, 6000);
+      renderer.render = (scene, camera) => {
+        draw(scene, camera);
+        if (camera !== T.camera || T.relief.seen === last) return;
+        last = T.relief.seen;
+        const eye = renderer.xr.getCamera().cameras[0], [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight], p = new Uint8Array(w * h * 4), was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+        const { spot, q } = T.stage.standing, turn = T.camera.quaternion.clone().fromArray(q), begins = new V(...spot);
+        const on = (at) => { const a = new V(...at).applyQuaternion(turn).add(begins).project(eye); return [((a.x + 1) / 2) * w, ((a.y + 1) / 2) * h]; };
+        const sides = [[0.1, -1.7], [0.1, -1.4], [0.4, -1.7], [0.4, -1.4]].map(([x, z]) => [on([x, -0.45, z]), on([x, 0.27, z])]);
+        const degrees = (points) => (Math.atan(Math.abs(points) / (eye.projectionMatrix.elements[0] * w / 2)) * 180) / Math.PI;
+        for (let y = Math.ceil(Math.max(...sides.map(([low]) => low[1]))); y + 1 < Math.min(...sides.map(([, high]) => high[1])); y++) {
+          const at = sides.map(([[x0, y0], [x1, y1]]) => x0 + ((x1 - x0) * (y + 0.5 - y0)) / (y1 - y0)), [left, right] = [Math.min(...at), Math.max(...at)];
+          const its = (x) => { const i = 4 * (y * w + x); return p[i] > p[i + 2] + 15 || p[i + 1] > p[i + 2] + 60; };
+          let end = Math.round((left + right) / 2);
+          while (end < right + 60 && its(end)) end++;
+          off.push(degrees(end - right));
+          for (let x = Math.round(left - 40); x < right + 40; x++) if (x < left - 4 || x > right + 4) { looked++; if (its(x)) beyond++; }
+        }
+        if (++n >= ${count}) finish();
+      };
+    })`);
     const shown = ({ marks: m }) => Object.entries(m).map(([name, { most, worst }]) => `${name} ${most?.toFixed(2)}° (worst ${worst?.toFixed(2)}°)`).join(', ');
     const right = ({ marks: m }, by) => Object.values(m).every(({ most, seen }) => seen > 20 && most < by);
 
@@ -729,6 +763,8 @@ const parts = {
     const aside = await measure();
     check('and from a step to the side, where it looks different', right(aside, 0.6), aside);
     await viewer.shoot('16-3d-from-the-side');
+    const carriedOn = await outline(40);
+    console.log(`          the post's side, while the camera is carried about: off by ${carriedOn.usual?.toFixed(2)}°, 95% by at most ${carriedOn.most?.toFixed(2)}°; ${carriedOn.smeared?.toFixed(1)}% smeared`);
     await viewer.$(`document.getElementById('deep').click()`);
     await sleep(200);
     const flat = await measure();
@@ -748,6 +784,17 @@ const parts = {
     const flickers = await flicker();
     check('and with everything at rest, hardly anything flickers', flickers.usual < 1.2 && flickers.pictures > 20, flickers);
     console.log(`          with everything at rest, ${flickers.usual?.toFixed(2)}% of the scene changes from one picture to the next`);
+    // Its edges alone, from a step to the side.
+    await camera.$(`madeUp.rough = 'edges'`);
+    const stood = await viewer.$('[xr.position.x, xr.position.y, xr.position.z]');
+    await button('trigger');
+    await look(0.12, 0, [stood[0] + 0.3, stood[1] + 0.1, stood[2] - 0.1]);
+    await sleep(700);
+    await viewer.shoot('16-3d-edges');
+    const sides = await outline(30);
+    check('though the depth’s edges tremble, an outline is where the picture has it', sides.most < 0.3 && sides.rows > 500, sides);
+    check('and nothing of it is smeared over the wall beside it', sides.smeared < 1, sides.smeared);
+    console.log(`          the post's side is off by ${sides.usual?.toFixed(2)}°, 95% by at most ${sides.most?.toFixed(2)}°; ${sides.smeared?.toFixed(1)}% of the wall beside it has its colour`);
     // Put down on a table, ARCore knows no distances any more.
     await camera.$('madeUp.rough = false; madeUp.knowsDepth = true');
     await sleep(500);

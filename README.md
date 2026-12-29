@@ -160,9 +160,12 @@ What it can't do:
 
 - An iPad can't send in 3D: its Safari has no AR for web pages, so the button isn't there.
 - AR uses the main camera, so you see 67° across, not the ultrawide's 104°.
-- It knows only what the camera sees now. What was behind something shows as a stretched edge when you lean.
-- Distances come in a grid of some 144 × 90 over the picture, so fine things have rough edges. Plain walls,
-  glass and shiny things are guessed badly. The tablet's page says by how much the depth wavers.
+- It knows only what the camera sees now. When you lean, what was behind something is filled in with the
+  colours beside it, blurred.
+- Distances come in a grid of some 144 × 90 over the picture. Outlines follow the picture itself, by how its
+  colours change, so they are only as good as that: something in front of its own colour has a rounded edge,
+  and not quite in place. Plain walls, glass and shiny things are guessed badly. The tablet's page says by how
+  much the depth wavers.
 - With the tablet at rest it knows only what it last measured. So people and things that have moved since are
   painted on what was there before. Moving the tablet a little measures anew.
 - Everything is as large and as far as it is, so there's no size or distance to set.
@@ -198,7 +201,7 @@ more than one back camera, try each.
 | encoding, decoding | A frame's time on each device. "By the chip" is the video hardware, "by the processor" is slower and warmer. |
 | held back by | What keeps the camera from sending more: its own speed, or the network. |
 | froze | How often the picture has stopped for a moment. |
-| depth | In 3D: how fine the distances are, how often they come, and how much each map takes; and how many pictures were there before it, and had to wait. The delay is then from the camera taking a picture to the headset showing it, as its number tells. |
+| depth | In 3D: how fine the distances are, how often they come, and how much each map takes; and how many pictures were there before it, and had to wait. The delay is then from AR on the tablet handing over a picture to the headset drawing it, as its number tells. Here too, the camera and the headset's display add their own time. |
 | drawing | How often the headset draws, 72 to 120 times a second, and how often it was late with it. If that is more than now and then, the headset is what can't keep up. |
 | straight, or through a relay | Whether the devices reach each other directly. |
 
@@ -214,7 +217,7 @@ can come back with nobody there. **Ask about everyone again** forgets them all. 
 
 ## What we've found
 
-On a Galaxy Tab S7 (Chrome 159) and a Quest 3 (browser 158), over home Wi-Fi (2026-12-27):
+On a Galaxy Tab S7 (Chrome 159) and a Quest 3 (browser 158), over home Wi-Fi (2026-12-27 and 28):
 
 - The two met, and the picture went straight between them at 1920 × 1080 from the ultrawide, about 24
   frames a second to each of two tabs on the Quest, 7 to 9 Mbit/s each.
@@ -227,10 +230,11 @@ On a Galaxy Tab S7 (Chrome 159) and a Quest 3 (browser 158), over home Wi-Fi (20
   sending such packets from the headset's page or not, switched every 7.5 s for a minute, the slowest 5% of
   770 pictures each came 51 ms after the quickest. So the page doesn't.
 - **In VR, in 3D, on 5 GHz:** 27 to 29 pictures a second at 10 to 12 Mbit/s, none lost, 125 to 137 ms from the
-  tablet to the eye. Of that, encoding takes 20 ms, arriving whole 8, waiting to be shown evenly 27 to 54, and
-  decoding 15 to 19. The headset draws 90 a second.
+  tablet to the headset drawing it, whose display adds up to 25 ms. Of those, encoding takes 20 ms, arriving
+  whole 8, waiting to be shown evenly 27 to 54, and decoding 15 to 19. **On 2.4 GHz** (Wi-Fi 4, the signal
+  strong) it's about as good: 129 to 142 ms, 49 to 61 of them waiting.
 - With the ultrawide at 13.6 mm, things look life-size in the headset.
-- Not measured yet: the delay in the headset, and one tab alone.
+- Not measured yet: the flat picture's delay in the headset, and its rate with one tab alone.
 - **3D works between the two:** 28 to 30 pictures a second, each with its depth, 3 ms of the page's work and
   20 ms of encoding for each, and about 12 Mbit/s. With a made-up room in place of the camera, a picture took
   85 ms from the tablet to a browser on a PC.
@@ -239,6 +243,10 @@ On a Galaxy Tab S7 (Chrome 159) and a Quest 3 (browser 158), over home Wi-Fi (20
 - **The Tab S7's depth** wavers by 2.0 to 2.2% from one picture to the next. Standing still on a table, it
   gave none at all: 0 of 253 pictures. The scene went flat then, until the tablet was moved. Now the last
   known depth stays in use while the tablet is about there, and the scene stays in 3D on the table.
+- **Its edges were jagged**, as they went along the depth's cells, each 9 points of the picture wide. In the
+  running picture (1746 places in 20 pictures), 99% of the steps in depth had a clear change of colour close by,
+  usually half a cell farther out. So that is where things end now, and in the headset it looks much better.
+  The headset draws 90 frames a second, about one of them late, with its graphics chip some 30% busy at 456 MHz.
 - AR ends when another app comes to the front. The ordinary camera is back once the page is on the screen again.
 
 In Chrome 156 on one PC (2026-12-27):
@@ -256,6 +264,12 @@ In Chrome 156 on one PC (2026-12-27):
   4° to 7° as it was at first, and once by 14° just because the PC was busy. Showing only complete pictures,
   they stay within 0.1°. With distances that waver by 2.5% and edges that tremble by a cell, 1.1% of the scene
   changed from one picture to the next while nothing moved; steadied, 0.6%.
+- **Edges in 3D:** seen from a step to the side, with a depth whose edges tremble as a real one's, the side of a
+  post was 0.4° off along the depth's cells, in places over 4°, and 6% of the wall beside it had the post's
+  colour. Along the picture's own outline it's 0.04° off, and nothing is smeared. In a made-up scene with a
+  figure, a slanted bar and a thin pole, outlines were 1.6 to 2.5 times as long as they are, for all their
+  corners; now it's 1.1 times. At rest, 0.1% of the scene changes from one picture to the next. Drawing it takes
+  the graphics chip half as long, and each new picture a little longer.
 - **The delay figure**, checked against the time drawn into the picture itself: with an easy scene,
   true 56 ms, shown 47 to 49; with a busy one, true 251 to 264 ms, shown 258 to 275. One reading, as
   the delay jumped, was 57 ms too low.
