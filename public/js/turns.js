@@ -39,6 +39,9 @@ export function pointing({ alpha, beta, gamma }, screenAngle = 0, front = false)
   return front ? times(upright, about(0, 1, 0, Math.PI)) : upright;
 }
 
+/** Which way a headset's cameras point, from the way its wearer faces: some way down from there. @param {number[]} facing @param {number} down  radians */
+export const lookingOut = (facing, down) => times(facing, about(1, 0, 0, -down));
+
 /**
  * Which way a direction heads, level: radians to the left of -z. Straight up or down, its upper edge
  * tells, as for someone looking at their feet.

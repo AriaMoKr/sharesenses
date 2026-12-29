@@ -130,6 +130,38 @@ form {
   user-select: all;
 }
 
+/* Two headsets that see through each other: what you see on the left, what you send on the right */
+.both .one-way {
+  display: none !important;
+}
+
+.both #preview {
+  display: none;
+}
+
+.both #camera .panel {
+  left: auto;
+  right: 12px;
+  z-index: 1; /* before the picture, which comes later on the page */
+}
+
+@media (max-width: 800px) {
+  .both .panel,
+  .both #camera .panel {
+    position: relative;
+    inset: auto;
+    width: auto;
+    max-height: none;
+    margin: 12px;
+  }
+}
+
+#small {
+  width: 100%;
+  border-radius: 8px;
+  background: #000;
+}
+
 #camera-toggle,
 #depth-start {
   flex: 1;

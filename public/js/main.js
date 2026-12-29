@@ -3,7 +3,9 @@
 import { codeInAddress, freshCode, keepCode, lastCode, readCode } from './code.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
-const ROLES = { camera: () => import('./camera-page.js'), viewer: () => import('./viewer-page.js') };
+const ROLES = { camera: () => import('./camera-page.js'), viewer: () => import('./viewer-page.js'), both: () => import('./both.js') };
+/** What each shows: a headset that is a camera too has both. */
+const SHOWS = { camera: ['camera'], viewer: ['viewer'], both: ['viewer', 'camera'] };
 
 const storage = (() => {
   try {
@@ -13,7 +15,7 @@ const storage = (() => {
   }
 })();
 
-/** @param {'camera'|'viewer'} role @param {string} code */
+/** @param {keyof typeof ROLES} role @param {string} code */
 async function become(role, code) {
   keepCode(storage, code);
   const url = new URL(location.href);
@@ -23,7 +25,7 @@ async function become(role, code) {
   try {
     const { open } = await ROLES[role]();
     $('start').hidden = true;
-    $(role).hidden = false;
+    for (const id of SHOWS[role]) $(id).hidden = false;
     open(code);
   } catch (err) {
     console.error(err);
@@ -33,9 +35,13 @@ async function become(role, code) {
 
 for (const back of document.querySelectorAll('a.back')) back.setAttribute('href', location.pathname);
 
+const headset = /OculusBrowser/.test(navigator.userAgent);
+const [viewer, both, camera] = $('start-form').querySelectorAll('button[name=as]');
+// A headset sees through another one, and is a camera only that way: then it tells which way it looks, too.
+both.hidden = !headset;
+camera.hidden = headset;
 // The likelier button comes first, which is also the one Enter presses: the camera on a tablet or phone.
-if (matchMedia('(pointer: coarse)').matches && !/OculusBrowser/.test(navigator.userAgent)) {
-  const [viewer, camera] = $('start-form').querySelectorAll('button[name=as]');
+if (matchMedia('(pointer: coarse)').matches && !headset) {
   viewer.before(camera);
   viewer.classList.remove('main');
   camera.classList.add('main');
@@ -56,11 +62,11 @@ $('start-form').onsubmit = (e) => {
     $('code').focus();
     return;
   }
-  become(e.submitter?.value === 'camera' ? 'camera' : 'viewer', typed);
+  become(e.submitter?.value in ROLES ? e.submitter.value : 'viewer', typed);
 };
 
 if (!window.isSecureContext) {
   // Browsers give the camera and VR only to pages that came safely.
   $('start-error').textContent = 'Open this page over https, or as http://localhost. At this address the browser won’t allow the camera or VR.';
   for (const b of $('start-form').querySelectorAll('button[name=as]')) b.disabled = true;
-} else if (code && (role === 'camera' || role === 'viewer')) become(role, code);
+} else if (code && role in ROLES) become(/** @type {keyof typeof ROLES} */ (role), code);

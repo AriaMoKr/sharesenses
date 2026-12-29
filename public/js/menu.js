@@ -1,6 +1,7 @@
 // The menu inside VR, on common's panel as the Hallway's sites have theirs: what the headset's page
 // offers too, and pinning the picture. It opens before you and doesn't turn with your head. And the
-// small button that opens it for bare hands, which have no B or Y to press.
+// small button that opens it for bare hands, which have no B or Y to press. For a headset that is a camera
+// too, also the question whether someone may see through it.
 import * as THREE from 'three';
 import { Panel, UI } from 'common/panel.js';
 import { heading, level } from './turns.js';
@@ -30,6 +31,8 @@ const TIP = 0.26;
  * @property {number} volume  0 to 1
  * @property {boolean} talk
  * @property {boolean} mayTalk  the microphone was allowed before, so nothing has to be asked in here
+ * @property {'on'|'off'|'busy'|null} mine  this headset's own cameras, if it is one for others too
+ * @property {{ name: string }|null} [asking]  who wants to see through them
  * @property {boolean} numbers
  */
 /**
@@ -47,6 +50,8 @@ const TIP = 0.26;
  * @property {(place: number) => void} volume
  * @property {() => void} sound
  * @property {() => void} talk
+ * @property {() => void} mine
+ * @property {(yes: boolean) => void} answer  to who wants to see through this headset
  * @property {() => void} usual
  * @property {() => void} numbers
  * @property {() => void} leave
@@ -73,7 +78,7 @@ export function createMenu(act) {
     panel.add({ type: 'text', id: `${id}Says`, x: pad, y, w: 270, h: 60, text: 'Volume', size: 26, valign: 'middle', maxLines: 1 });
     panel.add({ type: 'slider', id, x: 320, y, w: panel.w - 320 - pad, h: 60, value: 0, onClick: (place) => act[id](place) });
   }
-  row(458, [['sound', '', act.sound], ['talk', '', act.talk]]);
+  row(458, [['sound', '', act.sound], ['talk', '', act.talk], ['mine', '', act.mine]]);
   row(546, [['usual', '', act.usual], ['numbers', 'Numbers', act.numbers], ['leave', 'Leave', act.leave], ['close', 'Close', () => (menu.open = false)]]);
   panel.mesh.position.set(0, -BELOW, -AWAY);
   panel.mesh.rotation.x = -Math.atan2(BELOW, AWAY);
@@ -83,7 +88,12 @@ export function createMenu(act) {
   const opener = new Panel({ width: 0.17, height: 0.075, radius: 20 });
   opener.add({ type: 'button', x: 6, y: 6, w: opener.w - 12, h: opener.h - 12, size: 36, label: 'Menu', onClick: () => (menu.open = true) });
 
-  for (const { mesh, material } of [opener, panel]) {
+  const asks = new Panel({ width: 0.5, height: 0.17, radius: 20 });
+  asks.add({ type: 'text', id: 'who', x: pad, y: 22, w: asks.w - 2 * pad, h: 84, text: '', size: 28, maxLines: 2 });
+  asks.add({ type: 'button', x: pad, y: 128, w: (asks.w - 2 * pad - gap) / 2, h: 84, size: 30, label: 'Allow', active: true, onClick: () => act.answer(true) });
+  asks.add({ type: 'button', x: pad + (asks.w - 2 * pad + gap) / 2, y: 128, w: (asks.w - 2 * pad - gap) / 2, h: 84, size: 30, label: 'Turn down', onClick: () => act.answer(false) });
+
+  for (const { mesh, material } of [opener, panel, asks]) {
     material.depthTest = false; // over a pinned picture, which may be nearer
     mesh.renderOrder = 11; // and over the numbers
     mesh.visible = false;
@@ -96,6 +106,8 @@ export function createMenu(act) {
     panel,
     /** The small button, for the page to hang below the picture. */
     opener,
+    /** The question, for the page to hang there too. */
+    asks,
     get open() {
       return panel.visible;
     },
@@ -127,8 +139,10 @@ export function createMenu(act) {
       panel.set('distance', { value: s.distance, hidden: pinned || s.inScene });
       panel.set('distanceSays', { text: pinned ? 'To move it, point at it and hold on.' : `Distance: ${s.distanceSays}`, w: pinned ? full : 270, hidden: s.inScene });
       panel.set('volume', { value: s.volume });
-      panel.set('sound', { label: `Sound: ${onOff(s.sound)}`, active: s.sound });
-      panel.set('talk', { label: s.mayTalk ? `Talk back: ${onOff(s.talk)}` : 'Talk back: on the page', active: s.talk, disabled: !s.mayTalk });
+      const m = s.mine ? 3 : 2;
+      panel.set('sound', { label: `Sound: ${onOff(s.sound)}`, active: s.sound, ...place(0, m) });
+      panel.set('talk', { label: s.mine ? `My voice: ${onOff(s.talk)}` : s.mayTalk ? `Talk back: ${onOff(s.talk)}` : 'Talk back: on the page', active: s.talk, disabled: !s.mayTalk, ...place(1, m) });
+      panel.set('mine', { label: `My cameras: ${s.mine === 'busy' ? '…' : s.mine}`, active: s.mine === 'on', disabled: s.mine === 'busy', hidden: !s.mine, ...place(2, 3) });
       panel.set('usual', { label: pinned ? '60 cm' : 'Life-size', disabled: s.inScene });
       panel.set('numbers', { active: s.numbers });
     },
@@ -136,7 +150,10 @@ export function createMenu(act) {
     update() {
       if (panel.visible) panel.update();
       if (opener.visible) opener.update();
+      if (asks.visible) asks.update();
     },
+    /** Who wants to see through this headset. @param {string} name */
+    ask: (name) => void asks.set('who', { text: `${name} wants to see what you see.` }),
   };
   return menu;
 }

@@ -3,8 +3,9 @@
 // in for the tablet's, and iwer for the headset.
 //   node tools/e2e.mjs [part…] [--shots <folder>]     (npm run e2e, or npm run e2e -- pin)
 // Its parts run at the same time: devices (they meet, and what is allowed), vr (the screen), pin (the
-// menu, pinning and bare hands), swing (the timing), deep (the scene in 3D, from made-up-ar.js's tablet) and
-// tablet (starting and stopping that). Each has a Chrome of its own, since pages in one share its made-up
+// menu, pinning and bare hands), swing (the timing), deep (the scene in 3D, from made-up-ar.js's tablet),
+// tablet (starting and stopping that) and pair (two headsets that see through each other, with
+// made-up-quest.js's cameras). Each has a Chrome of its own, since pages in one share its made-up
 // camera, and then get it in the size the first of them asked for. No more than four at once, or the
 // computer can't keep up and the pictures come late.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -47,6 +48,8 @@ const TABLET = `window.lens = 2;
 
 /** And one whose browser has AR, in a room we know. */
 const MADE_UP_AR = readFileSync('tools/made-up-ar.js', 'utf8');
+/** And a headset whose browser has its cameras too. */
+const MADE_UP_QUEST = readFileSync('tools/made-up-quest.js', 'utf8');
 
 const says = (id, words) => `document.getElementById('${id}').textContent.includes(${JSON.stringify(words)})`;
 
@@ -191,6 +194,165 @@ function wearer(viewer) {
 }
 
 const parts = {
+  /** Two headsets that see through each other: each is allowed by the other, and each eye gets its own camera, where the other looks. */
+  async pair({ check, device }) {
+    const CODE = 'both-eyes';
+    const headset = (name, host) => device(name, { host, size: { width: 900, height: 700 }, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST}` });
+    const [ann, ben] = await Promise.all([headset('Ann', '127.0.0.1'), headset('Ben', 'localhost')]);
+    const both = [ann, ben];
+    const status = (who, words) => who.until(says('viewer-status', words));
+    const sends = (who) => who.$(`[...telepTest.viewers.keys()].some((id) => telepTest.link.connection(id)?.getSenders().some((s) => s.track))`);
+
+    await ann.open('');
+    check('a headset is offered to see through another', await ann.$(`!document.querySelector('button[value=both]').hidden && document.querySelector('button[value=camera]').hidden`));
+    await ann.choose('code', CODE);
+    await ann.click('button[value=both]');
+    check('it shows its code, and looks for the other', (await ann.until(says('camera-code', CODE))) && (await status(ann, 'Looking for another headset')), await ann.text('viewer-status'));
+    await ben.open(`?as=both&room=${CODE}`);
+    check('both ask each other', (await Promise.all(both.map((who) => who.until(`telepTest.mine?.asking && ${says('viewer-status', 'Tap Allow on the other headset')}`)))).every(Boolean), await Promise.all(both.map((who) => who.text('viewer-status'))));
+    await ann.$('madeUpQuest.refuses = true');
+    await ann.click('#camera-toggle');
+    check('without its cameras, the page says how to allow them', await ann.until(says('camera-status', 'allow “Headset cameras”')), await ann.text('camera-status'));
+    await ann.$('madeUpQuest.refuses = false');
+    await ann.click('#camera-toggle');
+    check('its cameras start', await ann.until(`telepTest.mine.on && /Stop my cameras/.test(document.getElementById('camera-toggle').textContent)`), await ann.text('camera-status'));
+    await sleep(700);
+    check('nothing is sent before Allow', !(await sends(ann)) && (await ben.$('!telepTest.feed.ready')));
+    await ann.shoot('17-two-headsets');
+    await ann.click('#viewers button.main');
+    check('allowed, Ben sees through Ann', await ben.until('telepTest.feed.ready && telepTest.screen.picture.visible'), await ben.text('viewer-status'));
+    check('both eyes’ pictures in one', await ben.until('telepTest.feed.video.videoWidth === 2560 && telepTest.feed.video.videoHeight === 960', 5000), await ben.$('[telepTest.feed.video.videoWidth, telepTest.feed.video.videoHeight]'));
+    check('while Ann sees nothing yet, and nothing is sent to her', !(await sends(ben)) && (await status(ann, 'Tap Allow on the other headset')), await ann.text('viewer-status'));
+    await ben.click('#viewers button.main');
+    check('allowed by one whose cameras are off, she is told so', await status(ann, 'cameras of the other headset are off'), await ann.text('viewer-status'));
+    await ben.click('#camera-toggle');
+    check('once they are on, Ann sees through Ben', await ann.until('telepTest.feed.ready && telepTest.screen.picture.visible'), await ann.text('viewer-status'));
+    check('and each hears the other', (await Promise.all(both.map((who) => who.until('telepTest.speaker.srcObject?.getAudioTracks().length === 1 && telepTest.speaker.currentTime > 0')))).every(Boolean));
+    check('coded as a headset’s chip can', await ben.until('/H26[45]/.test(telepTest.numbers)', 8000), await ben.$('telepTest.numbers'));
+
+    // In VR, each eye has its own camera.
+    for (const who of both) await who.$(`document.getElementById('enter-vr').click()`);
+    check('both go into VR', (await Promise.all(both.map((who) => who.until('telepTest.renderer.xr.isPresenting')))).every(Boolean));
+    await sleep(900);
+    const worn = wearer(ben);
+    await worn.button('trigger');
+    await sleep(300);
+    /**
+     * Where a colour's middle is for each eye of a headset, in degrees to the right and up in its room, or null where
+     * an eye doesn't see it.
+     */
+    const COLOURS = { red: 'r > 130 && g < 100 && b < 100', blue: 'b > 130 && r < 100 && g < 100', magenta: 'b > 130 && r > 130 && g < 100', yellow: 'r > 140 && g > 140 && b < 120' };
+    const sees = (who, colour, times = 1) => who.$(`new Promise((done) => {
+      const T = telepTest, { renderer } = T, gl = renderer.getContext(), draw = (renderer.plain ??= renderer.render.bind(renderer)), all = [];
+      renderer.render = (scene, camera) => {
+        draw(scene, camera);
+        if (camera !== T.camera) return;
+        const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight], p = new Uint8Array(w * h * 4), was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+        all.push(renderer.xr.getCamera().cameras.map(({ viewport: v, projectionMatrix: { elements: m }, matrixWorld }) => {
+          let n = 0, sx = 0, sy = 0;
+          for (let y = v.y; y < v.y + v.w; y += 2) for (let x = v.x; x < v.x + v.z; x += 2) { const i = 4 * (y * w + x), r = p[i], g = p[i + 1], b = p[i + 2]; if (${COLOURS[colour]}) { n++; sx += x; sy += y; } }
+          if (n < 12) return null;
+          const d = T.camera.position.clone().set(((2 * (sx / n - v.x)) / v.z - 1 + m[8]) / m[0], ((2 * (sy / n - v.y)) / v.w - 1 + m[9]) / m[5], -1).transformDirection(matrixWorld);
+          return [Math.atan2(d.x, -d.z), Math.asin(d.y)].map((a) => (a * 180) / Math.PI);
+        }));
+        if (all.length >= ${times}) { renderer.render = draw; done(all); }
+      };
+    })`);
+    /** Where the post is for each of Ann's cameras, with her head turned so far to the left: degrees to the right. */
+    const post = (left = 0) => [-0.0637 / 2, 0.0637 / 2].map((x) => (Math.atan2(0.14 - x * Math.cos(left), 0.8 - x * Math.sin(left)) * 180) / Math.PI);
+    const near = (seen, want, by) => seen.every((e, i) => e && Math.abs(e[0] - want[i]) < by);
+    const marks = async (who) => (await Promise.all(['blue', 'magenta'].map((c) => sees(who, c)))).map(([eyes]) => eyes.map(Boolean));
+    const [blue, magenta] = await marks(ben);
+    check('the left eye has the left camera, the right eye the right one', blue[0] && !blue[1] && !magenta[0] && magenta[1], { blue, magenta });
+    const [ahead] = await sees(ben, 'red');
+    check('what is 80 cm from Ann is as far from Ben', near(ahead, post(), 0.7), { seen: ahead, is: post() });
+    const [line] = await sees(ben, 'yellow');
+    check('and what is at her eyes’ height at his', line.every((e) => e && Math.abs(e[1]) < 0.7), line);
+    await ben.shoot('18-through-anns-eyes');
+
+    // The picture hangs where the other looks, so that what is in it stays put.
+    const turn = (left, up = 0, side = 0) => ann.$(`madeUpQuest.turns = () => [${left}, ${up}, ${side}]`);
+    const across = '(() => { const d = telepTest.camera.position.clone().set(0, 0, -1).applyQuaternion(telepTest.screen.group.quaternion); return [Math.atan2(d.x, -d.z), Math.asin(d.y)].map((a) => a * 180 / Math.PI); })()';
+    await turn(-0.26, 0.1);
+    await sleep(700);
+    const [right, up] = await ben.$(across);
+    check('she looks aside, and the picture is there', Math.abs(right - 14.9) < 1 && Math.abs(up - (5.7 - 11)) < 1, [right, up]);
+    const [aside] = await sees(ben, 'red');
+    check('and the post where it was', near(aside, post(-0.26), 0.9), { seen: aside, is: post(-0.26) });
+    await turn(0, 0, 0.5);
+    await sleep(700);
+    const tipped = await marks(ben);
+    check('her head tipped sideways, both eyes get the same picture', tipped[0].every(Boolean) && !tipped[1].some(Boolean), tipped);
+    const [level] = await sees(ben, 'yellow');
+    check('still level', level.every((e) => e && Math.abs(e[1]) < 1.5), level);
+    await turn(0);
+    await sleep(700);
+    check('and upright again, each its own', (await marks(ben)).flat().join() === 'true,false,false,true');
+    // Turning about: not quite evenly, so that there is only one timing that fits.
+    await ann.$('madeUpQuest.turns = (t) => [0.3 * Math.sin(t / 640) + 0.06 * Math.sin(t / 230), 0.08 * Math.sin(t / 410), 0]');
+    check('while she looks about, the timing is learned', await ben.until('telepTest.lag !== null', 15000));
+    await sleep(3000);
+    const seen = (await sees(ben, 'red', 90)).map(([left]) => left).filter(Boolean);
+    const off = seen.map(([x]) => Math.abs(x - post()[0])).sort((x, y) => x - y);
+    check('and the post stays put meanwhile, to within two degrees', off.length > 40 && off[Math.floor(off.length * 0.95)] < 2, { frames: off.length, usual: off[off.length >> 1], most: off[Math.floor(off.length * 0.95)] });
+    console.log(`          while she looks about, the post is off by ${off[off.length >> 1]?.toFixed(2)}° as a rule, 95% by at most ${off[Math.floor(off.length * 0.95)]?.toFixed(2)}°; lag ${Math.round(await ben.$('telepTest.lag'))} ms`);
+    console.log((await ben.$('telepTest.numbers')).replace(/^/gm, '          Ben  '));
+    console.log(`          Ann  ${await ann.text('gave')}`);
+    await turn(0);
+
+    // The menu: flat, her own cameras, and who may see through them.
+    const hers = wearer(ann);
+    const on = (panel, x, y) => `(() => { const p = telepTest.menu.${panel}; return p.mesh.localToWorld(p.mesh.position.clone().set((${x} / p.w - 0.5) * p.width, (0.5 - ${y} / p.h) * p.height, 0)); })()`;
+    const press = async (who, hand, id) => {
+      const { x, y } = await who.$(`(({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 }))(telepTest.menu.panel.get('${id}'))`);
+      await hand.pointAt(on('panel', x, y));
+      await hand.button('trigger');
+    };
+    const label = (who, id) => who.$(`telepTest.menu.panel.get('${id}').label`);
+    await worn.button('b-button');
+    await press(ben, worn, 'deep');
+    check('told so, both of Ben’s eyes get the same one', (await marks(ben)).flat().join() === 'true,true,false,false' && (await label(ben, 'deep')) === '3D: off', await label(ben, 'deep'));
+    await press(ben, worn, 'deep');
+    await worn.button('b-button');
+    await ann.$('madeUpQuest.turns = null');
+    await hers.button('b-button');
+    check('the menu has her own cameras and her voice', (await label(ann, 'mine')) === 'My cameras: on' && (await label(ann, 'talk')) === 'My voice: on', [await label(ann, 'mine'), await label(ann, 'talk')]);
+    await ann.shoot('19-menu-of-two');
+    await press(ann, hers, 'mine');
+    check('switched off in there, they are off', await ann.until('!telepTest.mine.on && !telepTest.pair', 3000));
+    check('nothing is sent any more, and Ben is told', (await status(ben, 'cameras of the other headset are off')) && !(await sends(ann)), await ben.text('viewer-status'));
+    check('while Ann still sees through him', await ann.$('telepTest.screen.picture.visible'));
+    await press(ann, hers, 'mine');
+    check('and on again, he sees through her again', await ben.until('telepTest.screen.picture.visible && telepTest.feed.ready && [...telepTest.cameras.values()][0].on', 10000), await ben.text('viewer-status'));
+    await hers.button('b-button');
+    await ann.$('madeUpQuest.takeAway()');
+    await sleep(400);
+    const before = await ben.$('telepTest.feed.frame');
+    check('taken away by the browser, they are asked for again', await ben.until(`telepTest.feed.frame > ${before} + 40`, 9000), { before, now: await ben.$('telepTest.feed.frame') });
+
+    // Someone else comes while Ann is in VR: she is asked there. A tablet can look on, too.
+    const tablet = await device('tablet', { host: 'app.localhost' });
+    await tablet.open(`?as=viewer&room=${CODE}`);
+    check('someone new is asked about in VR', await ann.until('telepTest.menu.asks.visible', 15000));
+    check('and gets nothing meanwhile', !(await tablet.$('telepTest.feed.ready')));
+    await ann.shoot('20-asked-in-vr');
+    await hers.pointAt(on('asks', 'p.w * 0.25', 'p.h * 0.72'));
+    await hers.button('trigger');
+    check('allowed there, it sees the left eye’s picture', await tablet.until(`telepTest.feed.ready && telepTest.screen.picture.visible && /Each of its cameras sees 72° across/.test(document.getElementById('sees').textContent)`), await tablet.text('sees'));
+    check('and the question is gone', await ann.until('!telepTest.menu.asks.visible', 2000));
+    await tablet.shoot('21-tablet-looks-on');
+    await tablet.page.send('Page.close');
+
+    // Out of VR it doesn't know any more which way she looks.
+    await ann.$('telepTest.renderer.xr.getSession().end()');
+    check('out of VR, she no longer says which way she looks', await ben.until('![...telepTest.cameras.values()][0].turns.any', 4000));
+    check('and her cameras go on', await ann.$('telepTest.mine.on'));
+    await ann.shoot('22-both-on');
+  },
+
   /** The two devices: they meet, one allows the other, what is sent, and to whom. */
   async devices({ check, device }) {
     const CODE = 'test-k3vd';
@@ -972,7 +1134,7 @@ const parts = {
 const unknown = args.filter((name) => !(name in parts));
 try {
   if (unknown.length) throw new Error(`No part is called ${unknown.join(' or ')}: there are ${Object.keys(parts).join(', ')}.`);
-  const queue = args.length ? args : ['deep', 'devices', 'tablet', 'swing', 'pin', 'vr']; // the longest first
+  const queue = args.length ? args : ['deep', 'pair', 'devices', 'tablet', 'swing', 'pin', 'vr']; // the longest first
   const run = async (name) => {
     const at = await bench(name);
     /** @type {any} */

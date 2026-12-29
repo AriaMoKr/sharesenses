@@ -6,7 +6,12 @@
 // lens gives no depth: everything in the picture is as far as the screen, and the distance only sets
 // how far your eyes feel it to be.
 //
-// Or it is pinned: a picture of its own size standing at a spot in the room, its lower edge there.
+// Two lenses side by side, as another headset has them, do give depth: its picture holds one for each eye, and each
+// eye gets its half on a plane of its own. That plane is before that eye, as its camera was where the eye is now, so
+// the distance changes nothing: things are as far as they were.
+//
+// Or it is pinned: a picture of its own size standing at a spot in the room, its lower edge there. Then both planes
+// are where the picture is, and near things stand out of it.
 import * as THREE from 'three';
 import { DEFAULT_MM, screenSize } from './optics.js';
 import { WIDTH } from './pin.js';
@@ -26,6 +31,22 @@ export function createScreen(texture) {
   const picture = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, side: THREE.DoubleSide }));
   picture.visible = false;
   group.add(picture);
+  // For a picture that holds two: the left half for both eyes, on this page too, or each half for its eye. three shows
+  // layer 1 only to the left eye, and layer 2 to the right one.
+  const half = (/** @type {number} */ i) => {
+    const plane = new THREE.PlaneGeometry(1, 1);
+    const { uv } = plane.attributes;
+    for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / 2);
+    return plane;
+  };
+  const its = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, side: THREE.DoubleSide });
+  const one = new THREE.Mesh(half(0), its);
+  const each = [0, 1].map((i) => new THREE.Mesh(half(i), its));
+  each.forEach((mesh, i) => mesh.layers.set(i + 1));
+  for (const mesh of [one, ...each]) {
+    mesh.visible = false;
+    picture.add(mesh); // as large as it, and there when it is
+  }
   const state = { mm: DEFAULT_MM, width: 16, height: 9, distance: DISTANCE.usual, size: SIZE.usual, pinned: false, across: WIDTH.usual };
 
   function lay() {
@@ -40,6 +61,7 @@ export function createScreen(texture) {
     picture.position.set(0, 0, -state.distance);
   }
   lay();
+  const back = new THREE.Quaternion();
 
   return {
     group,
@@ -83,6 +105,19 @@ export function createScreen(texture) {
       if (state.pinned) return;
       state.pinned = true;
       lay();
+    },
+    /**
+     * Whether the picture holds two, side by side, and how they are shown: each to its eye, or the left one to both.
+     * @param {boolean} pair @param {THREE.Vector3[]|null} [eyes]  where each eye is, from the middle of the two, in the room's directions
+     */
+    split(pair, eyes = null) {
+      one.visible = pair && !eyes;
+      each.forEach((mesh, i) => {
+        mesh.visible = pair && !!eyes;
+        if (!eyes) return;
+        if (state.pinned) mesh.position.set(0, 0, 0);
+        else mesh.position.copy(eyes[i]).applyQuaternion(back.copy(group.quaternion).invert()).divide(picture.scale);
+      });
     },
     unpin() {
       state.pinned = false;

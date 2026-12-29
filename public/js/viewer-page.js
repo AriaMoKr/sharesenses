@@ -1,7 +1,9 @@
 // The headset's side: asks the camera with the same code for its picture and sound, and shows the
 // picture on a screen in space (screen.js), in VR, over your own room, or on this page. In VR the screen
 // can move with you, and turn as the camera is turned (turns.js); never with your head. From a camera that
-// sends it in 3D, the scene stands around you instead, at its real size (relief.js, stage.js).
+// sends it in 3D, the scene stands around you instead, at its real size (relief.js, stage.js). From another
+// headset the picture holds one for each eye, and hangs where its wearer looks; this one may be a camera for
+// that one at the same time (both.js).
 import * as THREE from 'three';
 import { viewerKey } from './allowed.js';
 import { VOICE } from './cameras.js';
@@ -14,6 +16,7 @@ import { connect, showLog, store } from './link.js';
 import { createMenu } from './menu.js';
 import { createMeter, createPace, describeReceiving } from './numbers.js';
 import { DEFAULT_MM, readLens, screenSize, viewAngles } from './optics.js';
+import { createTilt } from './pair.js';
 import { fromSlider, jumped, toSlider, WIDTH } from './pin.js';
 import { createRelief } from './relief.js';
 import { createScreen, DISTANCE, SIZE } from './screen.js';
@@ -30,6 +33,10 @@ const SENSOR_WAIT_S = 4;
 const SETTLE = 15; // frames, for the headset to say where the head is
 const SLACK = 0.35; // radians the picture may turn before the words and the small button go along
 const STILL_FLAT_S = 3; // without depth for so long, it says what to do
+/** Until it has been found, for another headset: 22 ms from the light to the page there, and that tells its poses ahead of time. */
+const PAIR_LAG_MS = 40;
+/** About how far ahead the headset says where the head will be, where it doesn't tell. */
+const AHEAD_MS = 21;
 const DARK = new THREE.Color('#0b0d12');
 
 /**
@@ -43,16 +50,20 @@ const DARK = new THREE.Color('#0b0d12');
  * @property {boolean} front  whether it's the one on the screen's side
  * @property {boolean} deep  whether it sends in 3D
  * @property {boolean} placed  in 3D: whether it knows where it is
+ * @property {boolean} pair  whether its picture holds two, one for each eye: another headset
  * @property {ReturnType<typeof createTurns>} turns  which way it points
  * @property {number} since  when its picture came, in this page's seconds
  * @property {MediaStream|null} picture
  * @property {MediaStream|null} sound
  */
 
-/** @param {string} code */
-export function open(code) {
+/**
+ * @param {string} code
+ * @param {{ link?: ReturnType<typeof connect>, mine?: import('./camera-page.js').Mine|null }} [o]  of a headset that is a camera
+ *   too: the link of both, and its own cameras
+ */
+export function open(code, { link = connect({ code, page: 'viewer' }), mine = null } = {}) {
   const key = viewerKey(store('localStorage'));
-  const link = connect({ code, page: 'viewer' });
   const meter = createMeter('receiving');
   const pace = createPace();
   /** @type {Map<string, Camera>} */
@@ -102,7 +113,7 @@ export function open(code) {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     // Beside the panel rather than behind it, where there is room.
-    const over = innerWidth > 900 ? $('viewer').querySelector('.panel').offsetWidth / 2 : 0;
+    const over = innerWidth > 900 && !mine ? $('viewer').querySelector('.panel').offsetWidth / 2 : 0;
     camera.setViewOffset(innerWidth, innerHeight, -over, 0, innerWidth, innerHeight);
   };
   addEventListener('resize', () => renderer.xr.isPresenting || fit());
@@ -114,6 +125,8 @@ export function open(code) {
   let aimedFor = -1; // which of the feed's frames
   const head = new THREE.Vector3();
   const facing = new THREE.Quaternion();
+  /** Where each eye is, from the middle between them. */
+  const eachEye = [new THREE.Vector3(), new THREE.Vector3()];
   /** Finds the head: where the headset says it is for the frame being drawn, since three's camera has the last one's. @param {XRFrame} [frame] */
   function findHead(frame) {
     const space = renderer.xr.getReferenceSpace();
@@ -121,6 +134,7 @@ export function open(code) {
     if (pose) {
       head.copy(/** @type {any} */ (pose.transform.position));
       facing.copy(/** @type {any} */ (pose.transform.orientation));
+      for (const view of pose.views) eachEye[view.eye === 'right' ? 1 : 0].copy(/** @type {any} */ (view.transform.position)).sub(head);
     } else if (!renderer.xr.isPresenting) {
       camera.getWorldPosition(head);
       camera.getWorldQuaternion(facing);
@@ -144,6 +158,9 @@ export function open(code) {
   const timing = createTiming();
   let lag = USUAL_LAG_MS;
   let learned = false;
+  const usualLag = () => (current?.pair ? PAIR_LAG_MS : USUAL_LAG_MS);
+  /** The picture's size in points: where it holds two, one for each eye, that of one. */
+  const sizeOf = ({ videoWidth, videoHeight } = feed.video) => ({ width: videoWidth / (current?.pair ? 2 : 1), height: videoHeight });
   /** The last look at the picture. @type {{ at: number, across: Float32Array, down: Float32Array }|null} */
   let looked = null;
   let canLook = true;
@@ -154,13 +171,13 @@ export function open(code) {
       // The frames' times come from elsewhere now, and are off by something else.
       clock = feed.clock;
       relearn();
-      lag = USUAL_LAG_MS;
+      lag = usualLag();
       learned = false;
     }
     const taken = feed.takenAt;
     // The angle one sample spans, in the middle of the picture.
-    const { w, h } = screenSize({ mm: current.mm, width: feed.video.videoWidth, height: feed.video.videoHeight, distance: 1 });
-    glance.take()?.then((seen) => {
+    const { w, h } = screenSize({ mm: current.mm, ...sizeOf(), distance: 1 });
+    glance.take(current.pair)?.then((seen) => {
       const right = looked && slide(looked.across, seen.across);
       const down = looked && slide(looked.down, seen.down);
       if (looked && right !== null && down !== null) timing.add({ from: looked.at, to: taken, right: (right * w) / SAMPLES, down: (down * h) / SAMPLES });
@@ -182,7 +199,7 @@ export function open(code) {
     console.warn('telep: the picture could not be looked at', err);
   }
 
-  /** Whether the screen moves with you, turns with the camera, and is a scene in 3D where the camera sends that. @type {{ move: boolean, turn: boolean, deep: boolean }} */
+  /** Whether the screen moves with you, turns with the camera, and is in depth where the camera sends that. @type {{ move: boolean, turn: boolean, deep: boolean }} */
   const follow = { move: true, turn: true, deep: true };
   for (const id of /** @type {const} */ (['move', 'turn', 'deep'])) {
     $(id).checked = follow[id] = choice(store('localStorage'), id, true);
@@ -261,7 +278,9 @@ export function open(code) {
       $('volume').oninput();
     },
     sound: () => flip('sound'),
-    talk: () => flip('talk'),
+    talk: () => (mine ? mine.flipMicrophone() : flip('talk')),
+    mine: () => mine?.flip(),
+    answer: (yes) => mine?.asking && mine.decide(mine.asking.id, yes),
     usual: () => {
       if (hands.pinned) screen.across = WIDTH.usual;
       else usual();
@@ -297,12 +316,13 @@ export function open(code) {
     look();
   }, () => {});
   function showMenu() {
+    if (mine?.asking) menu.ask(mine.asking.name);
     if (!menu.open) return;
     const { pinned } = hands;
     menu.show({
       status: status(),
       ...follow,
-      sendsDeep: !!current?.deep,
+      sendsDeep: !!current?.deep || !!current?.pair,
       inScene: inScene(),
       pinned,
       size: pinned ? toSlider(screen.across, WIDTH) : toSlider(screen.size, SIZE),
@@ -311,8 +331,9 @@ export function open(code) {
       distanceSays: `${screen.distance.toFixed(1)} m`,
       volume: Number($('volume').value) / 100,
       sound: $('sound').checked,
-      talk: $('talk').checked,
-      mayTalk,
+      talk: mine ? mine.microphone : $('talk').checked,
+      mayTalk: mayTalk || !!mine,
+      mine: mine && (mine.busy ? 'busy' : mine.on ? 'on' : 'off'),
       numbers: showNumbers,
     });
   }
@@ -327,6 +348,7 @@ export function open(code) {
     { mesh: words.mesh, at: [0, 0, -2], lean: 0, up: (low, high) => (low + high) / 2, size: 0.58 },
     { mesh: readout.mesh, at: [0, -0.55, -1.1], lean: 0.46, up: (low, high, side) => high + 0.14 * side, size: 1 },
     { mesh: menu.opener.mesh, at: [0, -0.62, -0.66], lean: 0.75, up: (low, high, side) => low - 0.15 * side, size: 1.6 },
+    { mesh: menu.asks.mesh, at: [0, -0.3, -0.85], lean: 0.34, up: (low, high, side) => low - 0.3 * side, size: 1.2 },
   ];
   function hang() {
     const { pinned } = hands;
@@ -367,6 +389,7 @@ export function open(code) {
           ground.visible = true;
           showNumbers = false;
           hands.rest();
+          mine?.faces(null);
           camera.position.set(0, EYES, 0);
           camera.rotation.set(0, 0, 0);
           findHead();
@@ -389,6 +412,12 @@ export function open(code) {
 
   let last = 0;
   let lookSoon = false;
+  const tilt = createTilt();
+  const line = new THREE.Vector3();
+  const turned = new THREE.Quaternion();
+  /** Whether each eye may have its own picture (pair.js). */
+  const fits = () => tilt.fits(line.copy(eachEye[1]).sub(eachEye[0]).applyQuaternion(turned.copy(screen.group.quaternion).invert()).toArray());
+  let tells = false; // the other headset, which way this one faces: with every second frame
   renderer.setAnimationLoop((time, frame) => {
     const dt = Math.min(0.1, (time - last) / 1000);
     last = time;
@@ -396,6 +425,7 @@ export function open(code) {
     const inVR = renderer.xr.isPresenting;
     const was = placeIn && hands.pinned ? whereHead() : null;
     findHead(frame);
+    if (mine && inVR && (tells = !tells)) mine.faces(facing.toArray(), /** @type {any} */ (frame)?.predictedDisplayTime ?? performance.now() + AHEAD_MS);
     if (inVR) {
       if (was && jumped(was, whereHead(), dt)) {
         hands.carry(was, whereHead());
@@ -418,10 +448,13 @@ export function open(code) {
     const deep = there && current.deep;
     if (deep) relief.look(feed.video.videoWidth, feed.video.videoHeight);
     there &&= !deep || !!relief.seen;
-    // The number isn't part of the picture.
-    if (there) screen.shape(current.mm, feed.video.videoWidth, feed.video.videoHeight * (deep ? 1 - SHARE : 1));
+    const pair = there && current.pair;
+    if (there) {
+      const { width, height } = sizeOf();
+      screen.shape(current.mm, width, height * (deep ? 1 - SHARE : 1)); // the number isn't part of the picture
+    }
     screen.picture.visible = there;
-    screen.picture.material.visible = !deep;
+    screen.picture.material.visible = !deep && !pair;
     relief.mesh.visible = there && deep;
     // Turned as the camera was when it took the frame shown, and only with a new frame: what is in the
     // picture then stays where it really is, while the picture's edges move.
@@ -434,6 +467,8 @@ export function open(code) {
       aimedFor = feed.frame;
       lookSoon = true;
     }
+    screen.split(pair, pair && inVR && follow.deep && fits() ? eachEye : null);
+    menu.asks.visible = inVR && !menu.open && !!mine?.asking;
     hang();
     menu.update();
     words.show(there && current.on ? '' : status());
@@ -484,9 +519,9 @@ export function open(code) {
   /** @param {Camera} c */
   const ask = (c) => link.watch.send({ key }, c.id);
   link.session.on('join', (peer) => {
-    if (peer.page !== 'camera') return;
+    if (peer.page !== 'camera' && peer.page !== 'both') return;
     /** @type {Camera} */
-    const c = { id: peer.peerId, name: peer.name ?? 'the camera', state: '', on: true, mm: DEFAULT_MM, front: false, deep: false, placed: false, turns: createTurns(), since: 0, picture: null, sound: null };
+    const c = { id: peer.peerId, name: peer.name ?? 'the camera', state: '', on: true, mm: DEFAULT_MM, front: false, deep: false, placed: false, pair: false, turns: createTurns(), since: 0, picture: null, sound: null };
     cameras.set(c.id, c);
     ask(c);
     draw();
@@ -513,8 +548,10 @@ export function open(code) {
       }
     }
     c.placed = !!answer.placed;
-    if (c.deep !== !!answer.deep) {
+    if (answer.points === false) c.turns = createTurns(); // its wearer left VR: where it pointed last means nothing now
+    if (c.deep !== !!answer.deep || c.pair !== !!answer.pair) {
       c.deep = !!answer.deep;
+      c.pair = !!answer.pair;
       if (current === c) changeKind();
     }
     if (c.state !== 'allowed') {
@@ -533,6 +570,10 @@ export function open(code) {
     relief.clear();
     staged = false;
     flatFor = 0;
+    if (current?.pair) {
+      lag = PAIR_LAG_MS;
+      learned = false;
+    }
   }
   /** Unpacks what goes with the pictures in 3D, from the first on. @type {Worker|null} */
   let unpacker = null;
@@ -604,30 +645,35 @@ export function open(code) {
 
   // --- the page
 
+  const other = mine ? 'the other headset' : 'the camera';
+  const Other = other[0].toUpperCase() + other.slice(1);
   function status() {
     const all = [...cameras.values()];
+    const off = (/** @type {Camera} */ c) => (c.pair ? `The cameras of ${mine ? 'the other headset' : 'that headset'} are off.` : 'The camera has stopped.');
     if (current?.picture) {
-      if (!current.on) return 'The camera has stopped.';
+      if (!current.on) return off(current);
       if (current.deep && !current.placed) return 'The camera is finding its place.\nIt should be moved slowly about.';
-      return feed.ready && (!current.deep || relief.seen) ? `Watching ${current.name}${current.deep ? ', in 3D' : ''}.` : 'The picture is on its way…';
+      return feed.ready && (!current.deep || relief.seen) ? `${current.pair ? `Seeing through ${current.name}` : `Watching ${current.name}`}${current.deep ? ', in 3D' : ''}.` : 'The picture is on its way…';
     }
-    if (all.some((c) => c.state === 'allowed')) return 'The picture is on its way…';
-    if (all.some((c) => c.state === 'asking')) return 'Tap Allow on the camera.';
-    if (all.some((c) => c.state === 'refused')) return 'The camera turned this device down.';
-    if (all.length) return 'Found the camera. Asking it for the picture…';
+    const allowed = all.find((c) => c.state === 'allowed');
+    if (allowed) return allowed.pair && !allowed.on ? off(allowed) : 'The picture is on its way…';
+    if (all.some((c) => c.state === 'asking')) return `Tap Allow on ${other}.`;
+    if (all.some((c) => c.state === 'refused')) return `${Other} turned this device down.`;
+    if (all.length) return `Found ${other}. Asking it for the picture…`;
     if (seconds > RELAY_WAIT_S && !link.session.relays.open) return 'Can’t reach the servers that introduce the devices.\nCheck the internet connection.';
-    return `Looking for a camera with the code ${code}…`;
+    return `Looking for ${mine ? 'another headset' : 'a camera'} with the code ${code}…`;
   }
   function draw() {
     const text = status();
     if ($('viewer-status').textContent !== text) $('viewer-status').textContent = text;
-    const { videoWidth, videoHeight } = feed.video;
-    const angles = current?.picture && videoWidth ? viewAngles(current.mm, videoWidth, videoHeight) : null;
-    $('sees').textContent = angles ? `The camera sees ${Math.round(angles.across)}° across and ${Math.round(angles.down)}° up and down.` : '';
+    const { width, height } = sizeOf();
+    const angles = current?.picture && width ? viewAngles(current.mm, width, height) : null;
+    $('sees').textContent = angles ? `${current.pair ? 'Each of its cameras' : 'The camera'} sees ${Math.round(angles.across)}° across and ${Math.round(angles.down)}° up and down.` : '';
     $('viewer-numbers').textContent = current?.picture ? numbers : '';
     $('turn-says').textContent =
       !follow.turn || !current?.picture || current.deep ? ''
       : current.turns.any ? `To line them up, point the camera the way you face and pull the trigger. ${learned ? `The screen’s timing is matched to this camera (${Math.round(lag)} ms).` : 'Turn the camera about for some seconds in VR, and the headset learns its timing.'}`
+      : current.pair ? 'It says which way it looks once its wearer is in VR.'
       : seconds - current.since > SENSOR_WAIT_S ? 'This camera doesn’t say which way it points, so the screen stays level.'
       : '';
   }
@@ -647,6 +693,7 @@ export function open(code) {
     draw();
     showMenu();
   }, 1000);
+  if (mine) mine.changed = showMenu;
   addEventListener('pagehide', () => link.leave());
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // Back: the session was left
   draw();

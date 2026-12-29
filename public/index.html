@@ -15,7 +15,7 @@
 <main id="start">
   <div class="card">
     <h1>Telepresence test</h1>
-    <p>A tablet or phone sends its camera and sound, and a headset shows them. Open this page on both devices with the same code.</p>
+    <p>A tablet or phone sends its camera and sound, and a headset shows them. Or two headsets see through each other. Open this page on both devices with the same code.</p>
     <form id="start-form" autocomplete="off">
       <label for="code">Code</label>
       <div class="row">
@@ -24,6 +24,7 @@
       </div>
       <p id="start-error" class="bad" role="alert"></p>
       <button class="main" name="as" value="viewer">This is the headset</button>
+      <button name="as" value="both" hidden>Two headsets: each sees through the other</button>
       <button name="as" value="camera">This is the camera</button>
     </form>
   </div>
@@ -32,23 +33,24 @@
 <main id="camera" hidden>
   <video id="preview" muted playsinline autoplay aria-label="What the camera sees"></video>
   <div class="panel">
-    <header><h1>Camera</h1><a class="back" href="./">Change device or code</a></header>
-    <p>Code for the headset <strong id="camera-code" class="code"></strong></p>
+    <header><h1 id="camera-title">Camera</h1><a class="back one-way" href="./">Change device or code</a></header>
+    <p><span id="camera-code-for">Code for the headset</span> <strong id="camera-code" class="code"></strong></p>
     <div class="row">
       <button type="button" id="camera-toggle" class="main">Start camera</button>
       <button type="button" id="depth-start" hidden>Start in 3D</button>
     </div>
     <p id="camera-status" role="status"></p>
     <ul id="viewers"></ul>
+    <canvas id="small" width="320" height="240" hidden aria-label="What your cameras see"></canvas>
     <div id="depth" hidden>
       <button type="button" id="depth-toggle" aria-describedby="depth-says"></button>
       <p id="depth-says" class="muted"></p>
     </div>
 
-    <label for="camera-list">Camera</label>
-    <select id="camera-list"><option value="">The back camera</option></select>
-    <label for="picture">Picture</label>
-    <select id="picture"></select>
+    <label class="one-way" for="camera-list">Camera</label>
+    <select class="one-way" id="camera-list"><option value="">The back camera</option></select>
+    <label class="one-way" for="picture">Picture</label>
+    <select class="one-way" id="picture"></select>
     <p id="gave" class="muted"></p>
     <div id="lens" hidden>
       <label for="lens-mm">Lens in mm, so things look life-size</label>
@@ -59,7 +61,7 @@
       <p id="lens-from" class="muted"></p>
     </div>
     <label class="tick"><input id="microphone" type="checkbox" checked> Send sound from this microphone</label>
-    <label class="tick"><input id="hear" type="checkbox" checked> Play the headset’s voice</label>
+    <label class="tick one-way"><input id="hear" type="checkbox" checked> Play the headset’s voice</label>
 
     <details>
       <summary>Quality</summary>
@@ -68,7 +70,7 @@
       <label for="codec">Video format</label>
       <select id="codec"></select>
     </details>
-    <details>
+    <details class="one-way">
       <summary>Log</summary>
       <ol id="camera-log" class="log"></ol>
     </details>
@@ -79,7 +81,7 @@
 <main id="viewer" hidden>
   <div id="view"></div>
   <div class="panel">
-    <header><h1>Headset</h1><a class="back" href="./">Change device or code</a></header>
+    <header><h1 id="viewer-title">Headset</h1><a class="back" href="./">Change device or code</a></header>
     <p id="viewer-status" role="status"></p>
     <div class="row">
       <button type="button" id="enter-vr" class="main" disabled>Enter VR</button>
@@ -94,12 +96,12 @@
     <label class="tick"><input id="sound" type="checkbox" checked> Sound</label>
     <label for="volume">Volume</label>
     <input id="volume" type="range" min="0" max="100" value="100">
-    <label class="tick"><input id="talk" type="checkbox"> Talk back through this microphone</label>
+    <label class="tick one-way"><input id="talk" type="checkbox"> Talk back through this microphone</label>
 
     <label class="tick"><input id="move" type="checkbox" checked> In VR, the screen moves with me</label>
     <label class="tick"><input id="turn" type="checkbox" checked> In VR, the screen turns with the camera</label>
     <p id="turn-says" class="muted"></p>
-    <label class="tick"><input id="deep" type="checkbox" checked> In VR, show it in 3D when the camera sends that</label>
+    <label class="tick"><input id="deep" type="checkbox" checked> In VR, show it in depth when the camera sends that</label>
     <label for="size">Screen size: <span id="size-says"></span></label>
     <input id="size" type="range" step="1">
     <label for="distance">Screen distance: <span id="distance-says"></span></label>

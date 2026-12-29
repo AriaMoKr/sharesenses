@@ -18,7 +18,7 @@ const isBare = (source) => !!source.hand || source.profiles.some((profile) => pr
 
 const within = (x, { least, most }) => Math.min(most, Math.max(least, x));
 
-/** What a hand points at: where on it, 0 to 1 from its lower left, and how far off. @typedef {{ on: 'menu'|'opener'|'picture', u: number, v: number, far: number }} Hit */
+/** What a hand points at: where on it, 0 to 1 from its lower left, and how far off. @typedef {{ on: 'menu'|'opener'|'asks'|'picture', u: number, v: number, far: number }} Hit */
 /**
  * @typedef {object} Hand
  * @property {XRInputSource|null} source
@@ -102,6 +102,7 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
       aimer = hand; // for when that was "Pin to a spot"
       menu.panel.click(hit.u, hit.v);
     } else if (hit?.on === 'opener') menu.opener.click(hit.u, hit.v);
+    else if (hit?.on === 'asks') menu.asks.click(hit.u, hit.v);
     else if (pinning === 'aiming') pinning = 'pinned';
     else if (hit?.on === 'picture') {
       for (const other of hands) other.grab = null;
@@ -122,6 +123,7 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
     // The menu first, though a pinned picture may be nearer: it's drawn over it.
     hand.hit =
       (menu.open && meet('menu', menu.panel.mesh)) ||
+      (menu.asks.visible && meet('asks', menu.asks.mesh)) ||
       (menu.opener.visible && meet('opener', menu.opener.mesh)) ||
       (pinning === 'pinned' && screen.picture.visible && meet('picture', screen.picture)) ||
       null;
@@ -205,7 +207,7 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
     /** Each frame in VR, before drawing. @param {number} dt */
     update(dt) {
       menu.opener.visible = !menu.open && pinning !== 'aiming' && hands.some((hand) => hand.bare);
-      /** @type {{ menu?: Hit, opener?: Hit, picture?: Hit }} */
+      /** @type {{ menu?: Hit, opener?: Hit, asks?: Hit, picture?: Hit }} */
       const over = {};
       for (const hand of hands) {
         readButtons(hand, dt);
@@ -216,10 +218,10 @@ export function createHands({ renderer, scene, screen, menu, head, facing, place
         let far = hit?.far;
         if (hand === aiming()) standAt(hand, (far = within(reach(hand.origin.toArray(), hand.way.toArray()) * farther, REACH)));
         else if (grab) standAt(hand, (far = grab.far), held(grab));
-        hand.line.visible = !!hand.source && (far !== undefined || menu.open || nearOpener(hand));
+        hand.line.visible = !!hand.source && (far !== undefined || menu.open || menu.asks.visible || nearOpener(hand));
         hand.line.scale.z = far ?? 1.5;
       }
-      for (const [panel, hit] of /** @type {const} */ ([[menu.panel, over.menu], [menu.opener, over.opener]])) {
+      for (const [panel, hit] of /** @type {const} */ ([[menu.panel, over.menu], [menu.opener, over.opener], [menu.asks, over.asks]])) {
         if (hit) panel.pointerMove(hit.u, hit.v);
         else panel.pointerLeave();
       }

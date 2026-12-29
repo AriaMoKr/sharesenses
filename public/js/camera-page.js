@@ -5,6 +5,9 @@
 // keep it in step with the sound, and here the delay matters more.
 //
 // Or it sends its picture in 3D (depth-camera.js): then AR has the camera, and the ordinary one is off.
+//
+// Of two headsets that see through each other, each has this and the headset's page at once (both.js). Then both
+// go by one link, which stays as the cameras come and go, and those are its two front ones (pair-camera.js).
 import { createAllowed, isKey } from './allowed.js';
 import { cameraName, DEFAULT_RATE, PICTURES, pictureFor, RATES, videoConstraints, VOICE, whyNoCamera } from './cameras.js';
 import { openDepthCamera, seesDepth, whyNoDepth } from './depth-camera.js';
@@ -13,7 +16,9 @@ import { deviceModel, keepLens, lensFor } from './lens.js';
 import { connect, showLog, store } from './link.js';
 import { createMeter, describeSending } from './numbers.js';
 import { DEFAULT_MM, lensOf, readLens } from './optics.js';
-import { packTurn, pointing } from './turns.js';
+import { openPairCamera, whyNoPair } from './pair-camera.js';
+import { LOOKS_DOWN } from './pair.js';
+import { lookingOut, packTurn, pointing } from './turns.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const option = (value, text) => new Option(text, value);
@@ -36,6 +41,10 @@ const FLAT_AGAIN = 'It’s flat again: 3D ends when you leave it, or this page l
 const FREED_MS = 400;
 /** More depths than this on their way to a device, and it gets none until some have arrived. */
 const OWED = 4;
+/** For a pair, unless someone chose: a headset's chip codes these, and its processor would have to do the browser's own choice. */
+const PAIR_CODECS = ['H265', 'H264'];
+/** How often a headset shows its wearer what it sends, on the page. */
+const SMALL_MS = 200;
 
 /**
  * A device that asked to watch.
@@ -51,8 +60,26 @@ const OWED = 4;
  * @property {number} owed  messages with depth on their way to it
  */
 
-/** @param {string} code */
-export function open(code) {
+/**
+ * What the headset's page needs of its own cameras, for the menu in VR.
+ * @typedef {object} Mine
+ * @property {boolean} on  they are sent to whoever is allowed
+ * @property {boolean} busy  starting
+ * @property {() => void} flip  starts or stops them
+ * @property {boolean} microphone
+ * @property {() => void} flipMicrophone
+ * @property {{ id: string, name: string }|null} asking  who waits for an answer
+ * @property {(id: string, yes: boolean) => void} decide
+ * @property {(facing: number[]|null, t?: number) => void} faces  which way the wearer faces, and when (ms, by this page); null once that isn't known
+ * @property {() => void} changed  set by the headset's page: something of this is different now
+ */
+
+/**
+ * @param {string} code
+ * @param {ReturnType<typeof connect>|null} [shared]  for a device that watches too: the link of both, which stays
+ * @returns {Mine}
+ */
+export function open(code, shared = null) {
   const allowed = createAllowed(store('localStorage'));
   /** @type {Map<string, Viewer>} */
   const viewers = new Map();
@@ -76,6 +103,9 @@ export function open(code) {
   let deep = null;
   /** Whether this device has one. */
   let hasDepth = false;
+  /** A headset's two front cameras, while they run. @type {Awaited<ReturnType<typeof openPairCamera>>|null} */
+  let pair = null;
+  let small = 0; // the timer that shows them here
   /** @type {import('./depth-camera.js').Knows} */
   let knows = { placed: false, deep: false, measures: true };
 
@@ -98,8 +128,8 @@ export function open(code) {
     for (const old of picture.getVideoTracks()) picture.removeTrack(old);
     picture.addTrack(track);
     $('camera').classList.toggle('deep', !!deep);
-    $('preview').srcObject = deep ? null : picture; // in 3D the browser shows it, behind the page
-    if (deep) {
+    $('preview').srcObject = deep || pair ? null : picture; // in 3D the browser shows it, behind the page
+    if (deep || pair) {
       $('gave').textContent = '';
       front = false;
       return;
@@ -162,7 +192,7 @@ export function open(code) {
   let pointed = null;
   /** Tells everyone watching, or only some. @param {Viewer[]} [to] */
   function tellTurn(to = watching()) {
-    if (!pointed || deep) return; // in 3D each picture comes with its own
+    if (!pointed || deep || shared) return; // in 3D each picture comes with its own, and a headset tells all the time
     const reading = packTurn(performance.now(), pointed);
     for (const v of to) link?.turn.send(reading, v.id);
   }
@@ -172,8 +202,53 @@ export function open(code) {
     tellTurn();
   }
 
+  /** Which way a headset's wearer faces. @type {Mine['faces']} */
+  function faces(facing, t = performance.now()) {
+    const known = pointed !== null;
+    pointed = facing && lookingOut(facing, LOOKS_DOWN);
+    if (known !== !!pointed) answerAll();
+    if (!pointed || !pair) return;
+    const reading = packTurn(t, pointed);
+    for (const v of watching()) shared.turn.send(reading, v.id);
+  }
+
+  /** A headset's two front cameras, and its microphone. */
+  async function startPair() {
+    drawStart(true);
+    say('Starting your cameras…');
+    /** @type {MediaStream|null} */
+    let heard = null;
+    let silent = '';
+    if ($('microphone').checked) {
+      try {
+        heard = await navigator.mediaDevices.getUserMedia({ audio: VOICE });
+      } catch {
+        $('microphone').checked = false;
+        silent = SILENT;
+      }
+    }
+    try {
+      pair = await openPairCamera({ onEnd: (err) => pair && stop(whyNoPair(err)) });
+    } catch (err) {
+      console.warn('telep: the headset’s cameras did not start', err);
+      for (const track of heard?.getTracks() ?? []) track.stop();
+      say(whyNoPair(err));
+      drawStart();
+      return;
+    }
+    mm = pair.mm;
+    usePicture(pair.track);
+    sound = heard;
+    join();
+    small = window.setInterval(() => pair && document.visibilityState === 'visible' && pointed === null && pair.show($('small').getContext('2d')), SMALL_MS);
+    drawStart();
+    draw(silent);
+    keepAwake();
+  }
+
   /** @param {boolean} [inDepth]  straight in 3D, without the ordinary camera */
   async function start(inDepth = false) {
+    if (shared) return startPair();
     drawStart(true);
     say(inDepth ? 'Starting 3D…' : 'Starting the camera…');
     // An iPad tells how it's held only when asked at a tap, and this is one.
@@ -239,17 +314,20 @@ export function open(code) {
   /** @param {string} [why] */
   async function stop(why = 'The camera is off.') {
     clearInterval(timer);
+    clearInterval(small);
     removeEventListener('deviceorientation', onTurn);
-    pointed = null;
+    if (!shared) pointed = null;
     for (const v of viewers.values()) {
       takeBack(v);
       hush(v);
     }
-    viewers.clear();
+    if (!shared) viewers.clear();
     const left = link;
     link = null;
     deep?.close();
     deep = null;
+    pair?.close();
+    pair = null;
     $('camera').classList.remove('deep');
     drawDeep();
     for (const s of [picture, sound]) for (const track of s?.getTracks() ?? []) track.stop();
@@ -260,9 +338,10 @@ export function open(code) {
     drawStart();
     drawViewers();
     say(why);
+    if (shared) answerAll();
     wakeLock?.release().catch(() => {});
     wakeLock = null;
-    await left?.leave();
+    if (!shared) await left?.leave();
   }
 
   /** Puts another track in the place of the one being sent. @param {MediaStreamTrack} track */
@@ -397,10 +476,13 @@ export function open(code) {
   /** What can be tapped to start and stop. @param {boolean} [busy] */
   function drawStart(busy = false) {
     for (const id of ['camera-toggle', 'depth-start']) $(id).disabled = busy;
-    $('camera-toggle').textContent = link ? 'Stop camera' : 'Start camera';
+    $('camera-toggle').textContent = shared ? (link ? 'Stop my cameras' : 'Start my cameras') : link ? 'Stop camera' : 'Start camera';
+    starting = busy;
     $('camera').classList.toggle('live', !!link);
-    $('depth-start').hidden = !!link || !hasDepth;
-    $('depth').hidden = !link || !hasDepth;
+    $('depth-start').hidden = !!link || !hasDepth || !!shared;
+    $('depth').hidden = !link || !hasDepth || !!shared;
+    $('small').hidden = !pair;
+    mine.changed();
   }
 
   function drawDeep(why = '') {
@@ -437,13 +519,24 @@ export function open(code) {
   // --- who is watching
 
   function join() {
-    const mine = connect({ code, page: 'camera' });
-    link = mine;
-    // Leaving takes a moment, in which a device may still ask. Noted then, it would be taken for
-    // served when the camera is started again.
-    const over = () => link !== mine;
-    showLog(mine.session, $('camera-log'));
-    mine.watch.on((data, peer) => {
+    if (shared) {
+      link = shared;
+      for (const v of watching()) give(v);
+      answerAll();
+    } else {
+      const own = connect({ code, page: 'camera' });
+      link = own;
+      showLog(own.session, $('camera-log'));
+      // Leaving takes a moment, in which a device may still ask. Noted then, it would be taken for
+      // served when the camera is started again.
+      listen(own, () => link !== own);
+    }
+    timer = window.setInterval(everySecond, 1000);
+  }
+
+  /** Who asks, who leaves, and whose voice comes. @param {ReturnType<typeof connect>} by @param {() => boolean} over */
+  function listen(by, over) {
+    by.watch.on((data, peer) => {
       const key = /** @type {any} */ (data)?.key;
       if (over() || !isKey(key)) return;
       let v = viewers.get(peer.peerId);
@@ -455,7 +548,7 @@ export function open(code) {
       }
       answer(v);
     });
-    mine.session.on('leave', (peer) => {
+    by.session.on('leave', (peer) => {
       const v = viewers.get(peer.peerId);
       if (over() || !v) return;
       v.sent = [];
@@ -463,7 +556,7 @@ export function open(code) {
       viewers.delete(v.id);
       draw();
     });
-    mine.onStream((stream, peerId, kind) => {
+    by.onStream((stream, peerId, kind) => {
       const v = viewers.get(peerId);
       if (over() || kind !== 'voice' || v?.state !== 'allowed') return;
       hush(v);
@@ -472,7 +565,6 @@ export function open(code) {
       v.voice.muted = !$('hear').checked;
       v.voice.play().catch(() => say('Tap the page to hear the headset.'));
     });
-    timer = window.setInterval(everySecond, 1000);
   }
 
   /** The picture and the sound, to a device allowed. @param {Viewer} v */
@@ -507,8 +599,9 @@ export function open(code) {
     v.sent = [];
   }
 
-  /** @param {Viewer} v */
-  const answer = (v) => link?.watch.send({ state: v.state, mm, front, on: picture?.getVideoTracks()[0]?.readyState === 'live', deep: !!deep, placed: knows.placed }, v.id);
+  /** `pair`: the picture is one for each eye, side by side. `points`: false while a headset doesn't know which way it does. @param {Viewer} v */
+  const answer = (v) =>
+    (link ?? shared)?.watch.send({ state: v.state, mm, front, on: picture?.getVideoTracks()[0]?.readyState === 'live', deep: !!deep, placed: knows.placed, ...(shared && { pair: true, points: pointed !== null }) }, v.id);
   const answerAll = () => viewers.forEach(answer);
 
   /** Yes is remembered; no takes that back, so a device sent away has to ask again.
@@ -540,6 +633,14 @@ export function open(code) {
 
   function draw(more = '') {
     const n = watching().length;
+    if (shared) {
+      const asks = asking();
+      if (asks) say(`${asks.name} wants to see what you see.` + more);
+      else if (link) say((n ? 'Your cameras are on, and the other one sees what you see.' : 'Your cameras are on. On the other headset, open this page, enter the code and choose “Two headsets”.') + more);
+      drawViewers();
+      mine.changed();
+      return;
+    }
     if (!link) return;
     if ([...viewers.values()].some((v) => v.state === 'asking')) say('A device wants to watch.' + more);
     else if (n) say(`${n === 1 ? '1 device is' : `${n} devices are`} watching.` + more);
@@ -547,7 +648,8 @@ export function open(code) {
     drawViewers();
   }
 
-  const STATES = { asking: 'wants to watch', allowed: 'is watching', refused: 'was turned down' };
+  const STATES = shared ? { asking: 'wants to see what you see', allowed: 'may see what you see', refused: 'was turned down' } : { asking: 'wants to watch', allowed: 'is watching', refused: 'was turned down' };
+  const asking = () => [...viewers.values()].find((v) => v.state === 'asking') ?? null;
   function drawViewers() {
     // Whoever is waiting for an answer comes first.
     const rows = [...viewers.values()].sort((a, b) => Number(b.state === 'asking') - Number(a.state === 'asking'));
@@ -582,14 +684,14 @@ export function open(code) {
   async function everySecond() {
     // Browsers tell only of changes: said again, for the headset to keep the two clocks together.
     tellTurn();
-    if (deep) $('gave').textContent = deep.describe();
+    if (deep || pair) $('gave').textContent = (deep ?? pair).describe();
     for (const v of watching()) {
       const pc = link?.connection(v.id);
       if (!pc) continue;
       try {
         const track = picture?.getVideoTracks()[0];
         const sender = pc.getSenders().find((s) => s.track && s.track === track);
-        if (sender) await tune(sender, Number($('rate').value), $('codec').value);
+        if (sender) await tune(sender, Number($('rate').value), $('codec').value ? [$('codec').value] : pair ? PAIR_CODECS : []);
         v.numbers = v.meter((await pc.getStats()).values());
       } catch (err) {
         console.warn('telep: the numbers could not be read', err);
@@ -614,11 +716,11 @@ export function open(code) {
       draw();
       // Back without a camera: AR ends a moment before the page is off the screen, and the ordinary camera,
       // asked for in between, is refused.
-      if (!changes && picture?.getVideoTracks()[0]?.readyState !== 'live') changeCamera();
-    } else say('The camera pauses while this page isn’t on the screen.');
+      if (!shared && !changes && picture?.getVideoTracks()[0]?.readyState !== 'live') changeCamera();
+    } else if (!shared) say('The camera pauses while this page isn’t on the screen.');
   });
 
-  $('camera-toggle').onclick = () => (link ? stop() : start());
+  $('camera-toggle').onclick = () => (link ? stop(OFF) : start());
   $('depth-start').onclick = () => start(true);
   $('camera-list').onchange = changeCamera;
   $('picture').onchange = changeCamera;
@@ -642,18 +744,47 @@ export function open(code) {
     drawViewers();
   };
   addEventListener('pagehide', () => link && stop());
-  say('The camera is off.');
+  const OFF = shared ? 'Your cameras are off.' : 'The camera is off.';
+  let starting = false;
+  /** @type {Mine} */
+  const mine = {
+    get on() {
+      return !!link;
+    },
+    get busy() {
+      return starting;
+    },
+    flip: () => $('camera-toggle').click(),
+    get microphone() {
+      return $('microphone').checked;
+    },
+    flipMicrophone: () => $('microphone').click(),
+    get asking() {
+      return asking();
+    },
+    decide: (id, yes) => viewers.has(id) && decide(viewers.get(id), yes),
+    faces,
+    changed: () => {},
+  };
+  say(OFF);
   drawViewers();
   drawDeep();
-  seesDepth().then((can) => {
-    hasDepth = can;
-    drawStart($('camera-toggle').disabled);
-  });
+  if (shared) {
+    // Someone may ask before the cameras are on, and be answered.
+    listen(shared, () => false);
+    drawStart();
+  } else
+    seesDepth().then((can) => {
+      hasDepth = can;
+      drawStart($('camera-toggle').disabled);
+    });
 
   // For tools/e2e.mjs.
   if (globalThis.telepTest) {
-    Object.defineProperties(globalThis.telepTest, { viewers: { value: viewers }, link: { get: () => link }, sound: { get: () => sound }, deep: { get: () => deep } });
+    if (shared) Object.assign(globalThis.telepTest, { mine });
+    Object.defineProperties(globalThis.telepTest, { viewers: { value: viewers }, sound: { get: () => sound }, ...(shared ? { pair: { get: () => pair } } : { link: { get: () => link }, deep: { get: () => deep } }) });
   }
+  return mine;
 }
 
 /**
@@ -664,14 +795,14 @@ export function open(code) {
  * smaller picture, which had not grown back 9 s after the network had; kept, it was back in 2 s.
  * @param {RTCRtpSender} sender
  * @param {number} mbps
- * @param {string} codecName  '' for the browser's choice
+ * @param {string[]} codecNames  the first of them that both have; none for the browser's choice
  */
-async function tune(sender, mbps, codecName) {
+async function tune(sender, mbps, codecNames) {
   const parameters = sender.getParameters();
   const encoding = /** @type {any} */ (parameters.encodings?.[0]);
   if (!encoding || !parameters.codecs?.length) return;
   const mime = (c) => c?.mimeType.toLowerCase() ?? '';
-  const codec = codecName ? parameters.codecs.find((c) => mime(c) === `video/${codecName}`.toLowerCase()) : undefined;
+  const codec = codecNames.map((name) => parameters.codecs.find((c) => mime(c) === `video/${name}`.toLowerCase())).find((c) => c);
   if (encoding.maxBitrate === mbps * 1e6 && mime(encoding.codec) === mime(codec)) return;
   encoding.maxBitrate = mbps * 1e6;
   /** @type {any} */ (parameters).degradationPreference = 'maintain-resolution';

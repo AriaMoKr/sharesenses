@@ -36,6 +36,11 @@ round. You hear the work, and they hear your tips from the tablet beside them.
 
 ![Someone hammers at a workbench. A small model of that stands on your own table, and you tell them what to do.](docs/helping.svg)
 
+**Through each other's eyes.** Two Quest 3s see in depth what the other one looks at, and their wearers hear each
+other. New, and being finished: it has not been tried with two real headsets.
+
+![Two people in their own rooms, each wearing a Quest 3. One sees the other's cat in depth, the other one sees their cup, and they hear each other.](docs/two-headsets.svg)
+
 **Hearing the place.** The sound comes along with the picture, the same in both ears.
 
 ![Someone points the tablet at a tree where a bird sings. Its picture hangs to your right, and you hear the bird in both ears alike.](docs/sound.svg)

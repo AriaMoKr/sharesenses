@@ -38,7 +38,7 @@ export function store(name) {
  *   connection  the RTCPeerConnection to a peer, for its numbers and its senders
  *   send        a stream to one peer, with what it is ({ kind: 'picture' | 'sound' | 'voice' })
  *   onStream    (stream, peerId, kind): one has arrived
- * @param {{ code: string, page: 'camera'|'viewer' }} o
+ * @param {{ code: string, page: 'camera'|'viewer'|'both' }} o  both: a headset that watches and is watched
  */
 export function connect({ code, page }) {
   // tools/e2e.mjs puts its own relay here, so a test needs no other server.
