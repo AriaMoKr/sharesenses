@@ -74,6 +74,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   message for each picture in 3D: `depth.js`'s `Taken`.
 - `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly. `tools/made-up-quest.js`: a Quest's
   cameras, likewise. `tools/echo.js`: a headset that sends back what it gets, for the e2e and `tools/partner.mjs`.
+- `.gitlab-ci.yml` publishes `public/` on GitLab Pages with every push to `main`: a push to GitLab puts the page online, for
+  whoever may open it by the project's settings.
 - `docs/`: the README's sketches. GitHub and GitLab show them as images, so each has its own card, its own colours for
   light and dark, and drawn arrowheads, and loads nothing (tested).
 
@@ -169,4 +171,4 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - The project was called `telep` at first, and inside it still is: the keys in the browsers' storage, `APP_ID`, `~/.telep`
   and `/telep-ca.crt`. Under other names, devices would forget their choices and whom they allowed, and would have to be told
   the certificate again.
-- Client addresses stay relative (tested), so the site can live in a folder of GitHub Pages.
+- Client addresses stay relative (tested), so the site can live in a folder, as on GitLab Pages.

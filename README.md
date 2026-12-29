@@ -2,9 +2,9 @@
 
 See and hear from somewhere else. A tablet or phone stands where you want to be, or is carried about
 there, and sends its camera and sound. A Quest 3 shows the picture life-size in the direction the
-camera points, in VR or over your own room, and can talk back. From a tablet with Google's AR it can come [in 3D](#in-3d), and two Quests can
-[see through each other](#two-headsets). It's a test bench: it says how late the picture is, how sharp it is and
-what holds it back.
+camera points, in VR or over your own room, and can talk back. From a tablet with Google's AR it can
+come [in 3D](#in-3d), and two Quests can [see through each other](#two-headsets). It's a test bench:
+it says how late the picture is, how sharp it is and what holds it back.
 
 It is a static site, run peer to peer over WebRTC. The devices find each other as the shared sessions
 of the Hallway's sites do, through [layersharedsession](https://github.com/AriaMoKr/layersharedsession)
@@ -24,10 +24,11 @@ you, life-size. With **Talk back** on, you can talk both ways, and the tablet ca
 ![Someone sits at a table and talks to the tablet. You sit at your own table with the Quest on, see them across from you, and answer.](docs/window.svg)
 
 **Carried along.** Someone walks about with the tablet, and its picture hangs where the tablet points
-([how](#following-you-and-the-camera)). So you turn as they turn, here from the house on your left to the tree on
-your right.
+([how](#following-you-and-the-camera)), so you turn as they turn. With **Locked view** on, it stays in front of you
+instead, and you needn't turn your head. That could take someone who has to stay in bed along, here from the house
+to the tree.
 
-![Someone turns the tablet from a house to a tree. In your room, its picture swings from your left to your right.](docs/carried.svg)
+![Someone turns the tablet from a house to a tree. You lie in a hospital bed with its head raised and the Quest on. In the picture in front of you, the house leaves as the tree comes in.](docs/carried.svg)
 
 **Leaning in.** [In 3D](#in-3d), things stand before you at their real size, and you can get closer to them.
 
@@ -147,6 +148,21 @@ computer's address the same (a reservation in the router) saves telling devices 
 
 An iPad has run it, and it worked (2026-12-27). A Quest 3's own cameras work this way, too, though it was only
 told to go past the warning (2026-12-29).
+
+### Anywhere, on GitLab Pages
+
+With every push to `main`, GitLab runs `.gitlab-ci.yml`: it installs, tests, and publishes `public/`. The page is
+then at <https://ariamokr.gitlab.io/sharesenses/>, which leads on to an address of its own, so that what a browser
+allows there holds for no other page. The devices need neither this computer nor its certificate then, and can be in
+different places, as far as [their networks let them](#limits).
+
+- **Who may open it** is set on GitLab, in the project's **Settings → General → Visibility, project features,
+  permissions**, under **Pages**. At first that's only the project's members, who have to sign in on each device.
+  **Everyone** opens it to anyone with the address. The repository stays private either way, and a camera still
+  takes the code and an **Allow**.
+- A browser keeps its permissions, and whom it allowed, by address. So each device asks once more there.
+
+GitHub would publish the page of a private repository only on a paid plan.
 
 ## In the headset
 

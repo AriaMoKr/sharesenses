@@ -1,0 +1,18 @@
+# Publishes public/ on GitLab Pages with every push to main. It does what the other sites' GitHub workflow does
+# (AriaMoKr/common's .github/workflows/pages.yml), but this repository is private, and GitHub publishes those only on
+# a paid plan. `npm ci` copies three.js, common, the shared session and Trystero into public/vendor/, the tests have
+# to pass, and public/ goes out as it is. Beside each file lies a packed one, which Pages sends instead: some 0.6 MB
+# in all rather than 2.8.
+#
+# Who may open the page is set on GitLab: Settings → General → Visibility, project features, permissions → Pages.
+publish:
+  stage: deploy
+  image: node:24-slim
+  script:
+    - npm ci
+    - npm test
+    - find public -type f -exec gzip --best --keep {} +
+  pages: true
+  environment: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

@@ -1,22 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="304" viewBox="0 0 680 304" role="img" aria-labelledby="title about">
 <title id="title">Carried along</title>
-<desc id="about">On the left, someone seen from behind carries the tablet and turns it from a house to a tree. On the right, you stand in your room with the Quest on, and the picture swings round you the same way, from the house on your left to the tree on your right.</desc>
+<desc id="about">On the left, someone seen from behind carries the tablet and turns it from a house to a tree. On the right, you lie in a hospital bed with its head raised, the Quest on. The picture stays in front of you: the house leaves it as the tree comes in, and you needn’t turn your head.</desc>
 <style>
 text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
 .ts { font-weight: 400; font-size: 12px; fill: #59636e; }
 .arr { stroke: #818b98; }
 .leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
 .card { fill: #fff; stroke: #d1d9e0; }
+.gap { stroke: #fff; }
 @media (prefers-color-scheme: dark) {
   text { fill: #f0f6fc; }
   .ts { fill: #9198a1; }
   .arr, .leader { stroke: #9198a1; }
   .card { fill: #0d1117; stroke: #3d444d; }
+  .gap { stroke: #0d1117; }
 }
 </style>
 <rect class="card" x=".5" y=".5" width="679" height="303" rx="8"/>
 <text x="40" y="44">There: someone carries the tablet</text>
-<text x="370" y="44">Here: its picture turns with it</text>
+<text x="370" y="44">Here: the view turns, not your head</text>
 <g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <path d="M40 176H314" stroke-width="1.5" opacity="0.5"/>
 <path d="M60 175V151L82 133L104 151V175" stroke-width="4" opacity="0.45"/>
@@ -29,17 +31,17 @@ text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sa
 <polygon points="209,138 230,132 230,158 209,164" fill="#D85A30"/>
 <path class="arr" d="M84 110Q176 66 266 106M262.5 100.5L266 106L259.6 107.1" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 <g stroke="#878787" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="M360 232H640" stroke-width="1.5" opacity="0.5"/>
-<path d="M462 230V156M454 231H470M452 154H472L467 138H457Z" stroke-width="4" opacity="0.45"/>
-<path d="M548 230V206Q548 198 556 198H604Q612 198 612 206V230M548 218H612" stroke-width="4" opacity="0.45"/>
-<circle cx="504" cy="128" r="13" fill="#878787" stroke="none"/>
-<path d="M504 162V192" stroke-width="34"/><path d="M496 205V257M512 205V257" stroke-width="13"/><path d="M519 160L525 186L522 206M489 160L483 186L486 206" stroke-width="9"/>
+<path d="M360 256H640" stroke-width="1.5" opacity="0.5"/>
+<g opacity="0.45"><path d="M382 136L432 208H552" stroke-width="10"/><path d="M368 162V226M560 186V226M370 224H558M392 226V244M538 226V244" stroke-width="4"/><circle cx="392" cy="249" r="5" stroke-width="3"/><circle cx="538" cy="249" r="5" stroke-width="3"/></g>
+<circle cx="405" cy="139" r="13" fill="#878787" stroke="none"/>
+<path d="M423 163L443 192" stroke-width="25"/><path d="M445 194L490 187L532 196" stroke-width="13"/><path d="M536 194L539 184" stroke-width="9"/><path d="M427 164L449 181L474 178" stroke-width="8"/>
+<path class="gap" d="M462 203V196Q462 190 468 190H512Q518 190 518 196V203" stroke-width="7"/><path d="M462 205V196Q462 190 468 190H512Q518 190 518 196V205" stroke-width="3"/>
 </g>
-<path d="M492 126H512" stroke="#D85A30" stroke-width="4" fill="none"/><rect x="509" y="120" width="11" height="15" rx="4" fill="#D85A30"/>
+<path d="M393 136L416 139" stroke="#D85A30" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="412" y="131" width="12" height="16" rx="4" fill="#D85A30"/>
+<text class="ts" x="590" y="94" text-anchor="middle">Locked view</text>
 <g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<g opacity="0.45"><rect x="366" y="120" width="80" height="60" rx="3" stroke-width="1.5" stroke-dasharray="5 5"/><path d="M384 175V151L406 133L428 151V175" stroke-width="4" opacity="0.6"/></g>
-<rect x="558" y="120" width="80" height="60" rx="3" stroke-width="2" fill="#1D9E75" fill-opacity="0.13"/>
-<g opacity="0.7"><path d="M598 175V150" stroke-width="5"/><circle cx="598" cy="142" r="17" fill="#1D9E75" stroke="none"/></g>
+<rect x="542" y="104" width="96" height="70" rx="3" stroke-width="2" fill="#1D9E75" fill-opacity="0.13"/>
+<path d="M543 128L548 124L570 142V166" stroke-width="4" opacity="0.35"/>
+<g opacity="0.8"><path d="M604 167V142" stroke-width="5"/><circle cx="604" cy="134" r="17" fill="#1D9E75" stroke="none"/></g>
 </g>
-<path class="arr" d="M408 110Q503 66 588 106M584.6 100.4L588 106L581.6 107" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
