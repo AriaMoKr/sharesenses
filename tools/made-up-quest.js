@@ -17,7 +17,11 @@
     turns: null,
     /** As when the headset is put down: the browser takes both cameras away. */
     takeAway: () => cameras.forEach(({ track }) => track.stop()),
+    /** How often the page asked for one of its cameras, and how many are on. */
     asked: 0,
+    get on() {
+      return [...cameras].filter(({ track }) => track.readyState === 'live').length;
+    },
   });
 
   // Where the head is, and was.

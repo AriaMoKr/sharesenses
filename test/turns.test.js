@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Euler, Quaternion, Vector3 } from 'three';
-import { createAim, createTurns, heading, level, packTurn, pointing, readTurn, times, undo } from '../public/js/turns.js';
+import { createAim, createTurns, heading, height, level, packTurn, pointing, readTurn, times, undo } from '../public/js/turns.js';
 
 const DEG = 180 / Math.PI;
 const forward = (q) => new Vector3(0, 0, -1).applyQuaternion(new Quaternion(...q));
@@ -137,6 +137,44 @@ test('locked, a trembling camera’s picture trembles, and not what is in it', (
   // And no step from frame to frame: it glides.
   const step = Math.max(...seen.slice(1).map((q, i) => angle(q, seen[i])));
   assert.ok(step < 0.05, `${step}`);
+});
+
+test('coming along, it stays while you look at it, and comes once you look past it', () => {
+  const aim = createAim();
+  aim.place(0);
+  const reach = [25 * DEGREE, 35 * DEGREE];
+  /** Looks there for so long: how far it is from the middle of what you look at then, and its fastest step. */
+  const look = (facing, s) => {
+    let step = 0;
+    let was = aim.front;
+    for (let i = 0; i < s / FRAME; i++) {
+      aim.come(facing, reach, FRAME);
+      step = Math.max(step, angle(aim.front, was) / FRAME);
+      was = aim.front;
+    }
+    return { off: angle(aim.front, facing), step };
+  };
+  assert.equal(look(way(24), 2).step, 0);
+  assert.equal(look(way(-20, -30), 2).step, 0, 'nor for a look at the table');
+  const { off, step } = look(way(-50), 1.5);
+  assert.ok(off < 1.5 && step < 130, `${off}°, at most ${step}° a second`);
+  assert.ok(look(way(-50 - 22), 1).step < 0.1, 'and there it stays again');
+  assert.ok(look(way(170), 2).off < 1.5 && look(way(-150), 2).off < 1.5, 'the short way round');
+  // Leaning far back, as in bed: it comes up there, upright.
+  assert.ok(look(way(-150, 70), 2).off < 1.5);
+  // Tipped sideways, your head doesn't tip it.
+  look(way(-60, 0, 30), 2);
+  assert.ok(angle(aim.front, way(-60)) < 1.5);
+  // As fast as you turn, it comes after you, and rests where you do.
+  for (let i = 0; i < 180; i++) aim.come(way(-60 + i), reach, FRAME);
+  assert.ok(look(way(120), 1.5).off < 2);
+  // What the camera is turned to is seen there, as locked anywhere.
+  for (let i = 0; i < 400; i++) aim.lock(way(77, -20), FRAME);
+  assert.ok(angle(aim.lock(way(77, -20), FRAME), aim.front) < 0.1);
+  aim.place(1);
+  assert.ok(angle(aim.hold(), level(1)) < 1e-6);
+  aim.place(1, 0.5);
+  assert.ok(Math.abs(height(aim.hold()) - 0.5) < 1e-9 && Math.abs(heading(aim.hold()) - 1) < 1e-9);
 });
 
 test('locked and let go, the picture goes on from where it is', () => {

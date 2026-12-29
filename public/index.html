@@ -34,7 +34,7 @@
   <video id="preview" muted playsinline autoplay aria-label="What the camera sees"></video>
   <div class="panel">
     <header><h1 id="camera-title">Camera</h1><a class="back one-way" href="./">Change device or code</a></header>
-    <p><span id="camera-code-for">Code for the headset</span> <strong id="camera-code" class="code"></strong></p>
+    <p class="two-way"><span id="camera-code-for">Code for the headset</span> <strong id="camera-code" class="code"></strong></p>
     <div class="row">
       <button type="button" id="camera-toggle" class="main">Start camera</button>
       <button type="button" id="depth-start" hidden>Start in 3D</button>
@@ -46,6 +46,9 @@
       <button type="button" id="depth-toggle" aria-describedby="depth-says"></button>
       <p id="depth-says" class="muted"></p>
     </div>
+    <label class="tick one-way"><input id="see" type="checkbox"> Show me what the headset sees</label>
+    <p id="see-says" class="muted one-way" role="status"></p>
+    <div id="theirs" class="one-way" hidden><video muted playsinline autoplay aria-label="What the headset sees"></video></div>
 
     <label class="one-way" for="camera-list">Camera</label>
     <select class="one-way" id="camera-list"><option value="">The back camera</option></select>
@@ -60,7 +63,7 @@
       </div>
       <p id="lens-from" class="muted"></p>
     </div>
-    <label class="tick"><input id="microphone" type="checkbox" checked> Send sound from this microphone</label>
+    <label class="tick two-way"><input id="microphone" type="checkbox" checked> Send sound from this microphone</label>
     <label class="tick one-way"><input id="hear" type="checkbox" checked> Play the headset’s voice</label>
 
     <details>
@@ -100,6 +103,7 @@
 
     <label class="tick"><input id="move" type="checkbox" checked> In VR, the screen moves with me</label>
     <label class="tick"><input id="lock" type="checkbox"> In VR, lock the view: it stays in front of me, and shows whatever the camera is turned to</label>
+    <label class="tick"><input id="stay" type="checkbox"> In VR, keep it in front of me when I turn, too</label>
     <p id="turn-says" class="muted"></p>
     <label class="tick"><input id="deep" type="checkbox" checked> In VR, show it in depth when the camera sends that</label>
     <label for="size">Screen size: <span id="size-says"></span></label>

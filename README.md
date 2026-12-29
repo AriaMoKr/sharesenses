@@ -18,7 +18,8 @@ First tried on a Galaxy Tab S7 and a Quest 3 on 2026-12-27: see [What we've foun
 Green is the other place, grey is yours, and orange marks the tablet and the Quest. The waves are sound.
 
 **A window into another room.** The tablet stands at eye height in front of someone, and they sit across from
-you, life-size. With **Talk back** on, you can talk both ways.
+you, life-size. With **Talk back** on, you can talk both ways, and the tablet can show them
+[what your headset sees](#what-the-headset-sees-on-the-tablet).
 
 ![Someone sits at a table and talks to the tablet. You sit at your own table with the Quest on, see them across from you, and answer.](docs/window.svg)
 
@@ -166,8 +167,8 @@ the picture itself is, so that stays smooth.
 
 ### The menu
 
-It has the settings of the headset's page: whether the screen moves with you, whether the view is locked,
-its size and distance, the sound, talking back, and the numbers. Point and pull the trigger, or pinch;
+It has the settings of the headset's page: whether the screen moves with you, is locked or stays in
+front of you, its size and distance, the sound, talking back, and the numbers. Point and pull the trigger, or pinch;
 hold on to slide. The page and the menu always agree, and the browser remembers the same choices.
 
 **Talk back** works there once the microphone has been allowed on the page, as the browser can't well
@@ -192,7 +193,7 @@ lower one, push the thumbstick right before you pull the trigger, until the pict
 ### Following you and the camera
 
 The picture hangs in the direction the camera points, level, however the tablet is held or turned. So what
-is in it stays where it really is, and you turn your head to look at it. Two choices, on the headset's page
+is in it stays where it really is, and you turn your head to look at it. Three choices, on the headset's page
 and in the menu; the browser remembers them.
 
 - **The screen moves with me**, on until you turn it off: it keeps its distance as you walk. Off, it stays
@@ -200,6 +201,10 @@ and in the menu; the browser remembers them.
 - **Locked view**, off until you turn it on: the picture stays in front of you and shows whatever the camera
   is turned to. When they turn, your view turns with them, and you needn't move your head. If you turn round
   yourself, the trigger brings it in front of you again.
+- **Stay in front**, off until you turn it on: then it comes in front of you again by itself. It stays still while
+  you look at it, so that you can look at its edges, too. Once you look past it, it glides to where you look now,
+  also far up, as when you lean back. The trigger puts it just where you look. It needs **Locked view**, and turns
+  that on.
 
 When the camera trembles, the locked picture gives way by up to 5° and comes back, which steadies what is in
 it. A view that turns while you don't can make you queasy. A smaller picture helps against that, and so does
@@ -215,6 +220,21 @@ with how the sensor says it turned, and so learns how old each frame really is. 
 may swim a little when the tablet is turned.
 
 Walk about with **Show it in my room**. In VR you can't see the floor, and the picture is a moment late.
+
+### What the headset sees, on the tablet
+
+Whoever holds the tablet can see what the headset does, too. Off until you turn it on:
+
+1. **On the tablet**, with the camera started, tick **Show me what the headset sees**.
+2. **In the headset**, choose **Allow**, on the page or in VR. The browser may give the page only your avatar, and says
+   so on the page then: [step 2 here](#two-headsets) tells what to do. Do that before you enter VR.
+
+The tablet then shows what the headset's left front camera sees: the room around its wearer, 72° across. Its own
+picture goes small into the corner. What is drawn in the headset, such as the tablet's picture or the menu, isn't in it;
+Meta's own casting shows that.
+
+The headset's camera is on only as long. It goes off when that is unticked or the tablet leaves, and with **My camera**
+in the menu. Its wearer is asked every time. It takes a Quest 3; tried only with a made-up one so far.
 
 ## In 3D
 
@@ -330,6 +350,9 @@ The code brings the devices together, but it doesn't open the camera. The camera
 each new device, and sends nothing until someone taps **Allow**. It then remembers that device, so you
 can come back with nobody there. **Ask about everyone again** forgets them all. The camera is off until
 **Start camera** is tapped, also after a reload.
+
+The headset's own camera is stricter: when the tablet asks for
+[what the headset sees](#what-the-headset-sees-on-the-tablet), its wearer has to allow that every time.
 
 ## What we've found
 

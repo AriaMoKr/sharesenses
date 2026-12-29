@@ -3,7 +3,7 @@
 import { codeInAddress, freshCode, keepCode, lastCode, readCode } from './code.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
-const ROLES = { camera: () => import('./camera-page.js'), viewer: () => import('./viewer-page.js'), both: () => import('./both.js') };
+const ROLES = { camera: () => import('./camera-page.js'), viewer: () => (headset ? import('./both.js').then((it) => ({ open: it.openHeadset })) : import('./viewer-page.js')), both: () => import('./both.js') };
 /** @param {unknown} name @returns {name is keyof typeof ROLES} */
 const isRole = (name) => typeof name === 'string' && Object.hasOwn(ROLES, name);
 /** What each shows: a headset that is a camera too has both. */

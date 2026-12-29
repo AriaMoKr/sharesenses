@@ -1,6 +1,7 @@
 // A headset's two front cameras, for someone elsewhere to see through with both eyes. Their pictures go out as
 // one, twice as wide: the left eye's half, then the right eye's. In one, they stay together on the way, whatever
 // the network does. The cameras go on while the wearer is in VR or has their own room before them.
+// Or only the left one, for a tablet to see through.
 import { whyNoCamera } from './cameras.js';
 import { lensOf } from './optics.js';
 import { bothCameras, createPairing, LENS } from './pair.js';
@@ -44,12 +45,13 @@ async function find() {
 }
 
 /**
- * @param {{ onEnd: (why: unknown) => void }} o  onEnd: the cameras were taken away for good, and not by `close`
+ * @param {{ onEnd: (why: unknown) => void, one?: boolean }} o  onEnd: the cameras were taken away for good, and not by `close`. one: only the left one
  * @returns {Promise<{ track: MediaStreamTrack, mm: number, describe: () => string, show: (g: CanvasRenderingContext2D) => void, close: () => void }>}
  */
-export async function openPairCamera({ onEnd }) {
+export async function openPairCamera({ onEnd, one = false }) {
   const two = await find();
-  const canvas = new OffscreenCanvas(2 * WIDTH, HEIGHT);
+  const sides = /** @type {const} */ (one ? [0] : [0, 1]);
+  const canvas = new OffscreenCanvas(one ? 320 : 2 * WIDTH, one ? 240 : HEIGHT);
   const g = /** @type {OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
   const out = new Generator({ kind: 'video' });
   const frames = out.writable.getWriter();
@@ -60,12 +62,24 @@ export async function openPairCamera({ onEnd }) {
   const last = [null, null];
   let closed = false;
   let busy = false; // opening cameras
+  let looks = false; // whether the one's next picture is wanted on the canvas
   // Since it was last asked what it gives.
   let count = { pairs: 0, together: 0, left: 0, work: 0, since: performance.now() };
 
   /** @param {0|1} side @param {any} frame */
   function take(side, frame) {
     const now = performance.now();
+    if (one) {
+      count.pairs++;
+      if (looks) g.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      looks = false;
+      if (frames.desiredSize > 0) frames.write(frame).catch(() => {});
+      else {
+        count.left++;
+        frame.close();
+      }
+      return;
+    }
     last[side]?.close();
     last[side] = frame;
     if (!pairing.add(side, frame.timestamp / 1000, now)) return;
@@ -117,7 +131,7 @@ export async function openPairCamera({ onEnd }) {
       if (document.visibilityState !== 'visible') continue; // nobody is there to be seen through
       i++;
       try {
-        for (const side of /** @type {const} */ ([0, 1])) await start(side);
+        for (const side of sides) await start(side);
         busy = false;
         return;
       } catch (err) {
@@ -134,7 +148,7 @@ export async function openPairCamera({ onEnd }) {
   let apart = 0; // s
   let tries = 0;
   let met = false;
-  const tend = setInterval(async () => {
+  const tend = one ? 0 : setInterval(async () => {
     const { pairs, together } = pairing.take();
     count.pairs += pairs;
     count.together += pairs * together;
@@ -166,7 +180,7 @@ export async function openPairCamera({ onEnd }) {
   }
 
   try {
-    for (const side of /** @type {const} */ ([0, 1])) await start(side);
+    for (const side of sides) await start(side);
   } catch (err) {
     close();
     throw err;
@@ -179,10 +193,14 @@ export async function openPairCamera({ onEnd }) {
       const { pairs, together, left, work, since } = count;
       count = { pairs: 0, together: 0, left: 0, work: 0, since: performance.now() };
       if (!pairs) return '';
+      if (one) return `The left camera gives ${WIDTH} × ${HEIGHT}, ${Math.round((pairs * 1000) / (count.since - since))} a second${left ? `; ${left} left out` : ''}.`;
       return `Each camera gives ${WIDTH} × ${HEIGHT}, ${Math.round((pairs * 1000) / (count.since - since))} a second, ${Math.round((100 * together) / pairs)}% of them at the same moment, ${(work / pairs).toFixed(1)} ms of work a pair${left ? `; ${left} left out` : ''}.`;
     },
-    /** What is sent, small, for whoever sends it: the left eye's half. */
-    show: (small) => small.drawImage(canvas, 0, 0, WIDTH, HEIGHT, 0, 0, small.canvas.width, small.canvas.height),
+    /** What is sent, small, for whoever sends it: the left eye's. */
+    show(small) {
+      small.drawImage(canvas, 0, 0, one ? canvas.width : WIDTH, canvas.height, 0, 0, small.canvas.width, small.canvas.height);
+      looks = true;
+    },
     close,
   };
 }

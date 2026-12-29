@@ -130,8 +130,67 @@ form {
   user-select: all;
 }
 
-/* Two headsets that see through each other: what you see on the left, what you send on the right */
-.both .one-way {
+/* What the headset sees, on the camera's page: in the lower part of the screen, or beside the panel where there is room,
+   and then one's own picture is small. A picture for each eye holds two, and this shows the left one. */
+#theirs {
+  position: fixed;
+  inset: auto 12px 12px;
+  height: 45dvh;
+  container-type: size;
+  display: grid;
+  place-items: end center;
+}
+
+#theirs video {
+  display: block;
+  width: min(100cqw, 100cqh * var(--shape, 1.333));
+  aspect-ratio: var(--shape, 1.333);
+  object-fit: cover;
+  object-position: left;
+  border-radius: 8px;
+  background: #000;
+}
+
+.sees .panel {
+  max-height: calc(55dvh - 36px);
+}
+
+.sees #preview {
+  height: 55dvh;
+}
+
+@media (min-width: 900px) {
+  #theirs {
+    inset: 12px 12px 12px 404px;
+    height: auto;
+    place-items: center;
+  }
+
+  .sees .panel {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .sees #preview {
+    inset: auto 24px 24px auto;
+    width: 22vw;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    z-index: 1;
+  }
+
+  /* In 3D the browser shows one's own picture behind the page. */
+  .deep #theirs {
+    inset: auto 12px 12px auto;
+    width: 36vw;
+    height: 27vw;
+  }
+}
+
+/* A headset that has both sides: what you see on the left, what you send on the right */
+.both #camera .one-way,
+.pairs .one-way,
+.both:not(.pairs) .two-way {
   display: none !important;
 }
 

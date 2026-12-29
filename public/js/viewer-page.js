@@ -1,7 +1,7 @@
 // The headset's side: asks the camera with the same code for its picture and sound, and shows the
 // picture on a screen in space (screen.js), in VR, over your own room, or on this page. In VR the screen
 // can move with you, and it turns as the camera is turned (turns.js), or is locked before you and shows
-// whatever the camera is turned to. It never turns with your head. From a camera that
+// whatever the camera is turned to. It never turns with your head, but it can come after you. From a camera that
 // sends it in 3D, the scene stands around you instead, at its real size (relief.js, stage.js). From another
 // headset the picture holds one for each eye, and hangs where its wearer looks; this one may be a camera for
 // that one at the same time (both.js).
@@ -24,7 +24,7 @@ import { createScreen, DISTANCE, SIZE } from './screen.js';
 import { createStage } from './stage.js';
 import { SHARE } from './strip.js';
 import { createTiming, slide, USUAL_LAG_MS } from './timing.js';
-import { createAim, createTurns, heading, level, readTurn, times, undo } from './turns.js';
+import { createAim, createTurns, heading, height, level, readTurn, times, undo } from './turns.js';
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const EYES = 1.6; // m, on this page
@@ -34,6 +34,9 @@ const SENSOR_WAIT_S = 4;
 const SETTLE = 15; // frames, for the headset to say where the head is
 const SLACK = 0.35; // radians the picture may turn before the words and the small button go along
 const STILL_FLAT_S = 3; // without depth for so long, it says what to do
+/** How much of the way to its edges you can face and still be looking at the picture, and the least of that aside, and up or down: radians. */
+const AT_IT = 0.7;
+const LEAST = [0.17, 0.6];
 /** Until it has been found, for another headset: 22 ms from the light to the page there, and that tells its poses ahead of time. */
 const PAIR_LAG_MS = 40;
 /** About how far ahead the headset says where the head will be, where it doesn't tell. */
@@ -114,7 +117,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     // Beside the panel rather than behind it, where there is room.
-    const over = innerWidth > 900 && !mine ? $('viewer').querySelector('.panel').offsetWidth / 2 : 0;
+    const over = innerWidth > 900 && !mine?.pairs ? $('viewer').querySelector('.panel').offsetWidth / 2 : 0;
     camera.setViewOffset(innerWidth, innerHeight, -over, 0, innerWidth, innerHeight);
   };
   addEventListener('resize', () => renderer.xr.isPresenting || fit());
@@ -144,13 +147,20 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   /** Where the eyes are, or were, that the screen is around. */
   const eyes = new THREE.Vector3();
   let wordsYaw = 0;
-  /** Puts the screen in front of the head, at its height, and lines the camera up with the way you face. */
-  function placeScreen() {
+  /** Puts the screen in front of the head, at its height, and lines the camera up with the way you face. @param {boolean} [up]  as far up or down as you look, if it comes along with you */
+  function placeScreen(up = false) {
     screen.move(eyes.copy(head));
-    aim.place((wordsYaw = heading(facing.toArray())));
+    aim.place((wordsYaw = heading(facing.toArray())), up && follow.stay ? height(facing.toArray()) : 0);
     aimedFor = -1;
     staged = false;
   }
+  /** How far you can turn from its middle, aside, and up or down, and still be looking at it: radians. */
+  const reach = () => ['x', 'y'].map((way, i) => Math.max(LEAST[i], AT_IT * Math.atan(screen.picture.scale[way] / 2 / screen.distance)));
+  /**
+   * Whether the screen moves with you, is locked before you, comes along as you turn, and is in depth where the camera sends that.
+   * @type {{ move: boolean, lock: boolean, stay: boolean, deep: boolean }}
+   */
+  const follow = { move: true, lock: false, stay: false, deep: true };
   findHead();
   placeScreen();
 
@@ -200,14 +210,19 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     console.warn('telep: the picture could not be looked at', err);
   }
 
-  /** Whether the screen moves with you, is locked before you, and is in depth where the camera sends that. @type {{ move: boolean, lock: boolean, deep: boolean }} */
-  const follow = { move: true, lock: false, deep: true };
-  for (const id of /** @type {const} */ (['move', 'lock', 'deep'])) {
+  /** @param {keyof typeof follow} id @param {boolean} yes */
+  function choose(id, yes) {
+    $(id).checked = follow[id] = yes;
+    keepChoice(store('localStorage'), id, yes);
+  }
+  for (const id of /** @type {const} */ (['move', 'lock', 'stay', 'deep'])) {
     $(id).checked = follow[id] = choice(store('localStorage'), id, follow[id]);
     $(id).onchange = () => {
-      follow[id] = $(id).checked;
-      keepChoice(store('localStorage'), id, follow[id]);
-      if (id === 'lock' && renderer.xr.isPresenting && !hands.pinned) placeScreen(); // before you; and let go, a scene in 3D is level again
+      choose(id, $(id).checked);
+      // It can't stay before you and hang where the camera points.
+      if (id === 'stay' && follow.stay) choose('lock', true);
+      if (id === 'lock' && !follow.lock) choose('stay', false);
+      if ((id === 'lock' || id === 'stay') && renderer.xr.isPresenting && !hands.pinned) placeScreen(); // before you; and let go, a scene in 3D is level again
       draw();
       showMenu();
     };
@@ -231,7 +246,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     drawSettings();
   };
   $('usual').onclick = usual;
-  $('place').onclick = placeScreen;
+  $('place').onclick = () => placeScreen();
   drawSettings();
 
   // On this page, drag to look about.
@@ -262,10 +277,11 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     },
     move: () => flip('move'),
     lock: () => flip('lock'),
+    stay: () => flip('stay'),
     deep: () => flip('deep'),
     pin: () => hands.pin(),
     around: () => hands.around(),
-    front: placeScreen,
+    front: () => placeScreen(),
     size: (place) => {
       if (hands.pinned) screen.across = fromSlider(place, WIDTH);
       else screen.set({ size: fromSlider(place, SIZE) });
@@ -280,7 +296,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       $('volume').oninput();
     },
     sound: () => flip('sound'),
-    talk: () => (mine ? mine.flipMicrophone() : flip('talk')),
+    talk: () => (mine?.pairs ? mine.flipMicrophone() : flip('talk')),
     mine: () => mine?.flip(),
     answer: (yes) => mine?.asking && mine.decide(mine.asking.id, yes),
     usual: () => {
@@ -299,7 +315,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     menu,
     head,
     facing,
-    place: placeScreen,
+    place: () => placeScreen(true),
     usual,
     sized: () => !inScene(),
     numbers: () => (showNumbers = !showNumbers),
@@ -322,7 +338,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     if (!menu.open) return;
     const { pinned } = hands;
     menu.show({
-      status: status(),
+      status: status() + (mine?.on && !mine.pairs ? ' They see what you see.' : ''),
       ...follow,
       sendsDeep: !!current?.deep || !!current?.pair,
       inScene: inScene(),
@@ -333,9 +349,10 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       distanceSays: `${screen.distance.toFixed(1)} m`,
       volume: Number($('volume').value) / 100,
       sound: $('sound').checked,
-      talk: mine ? mine.microphone : $('talk').checked,
-      mayTalk: mayTalk || !!mine,
-      mine: mine && (mine.busy ? 'busy' : mine.on ? 'on' : 'off'),
+      pairs: !!mine?.pairs,
+      talk: mine?.pairs ? mine.microphone : $('talk').checked,
+      mayTalk: mayTalk || !!mine?.pairs,
+      mine: mine?.wanted ? (mine.busy ? 'busy' : mine.on ? 'on' : 'off') : null,
       numbers: showNumbers,
     });
   }
@@ -359,7 +376,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     const apart = Math.atan2(Math.sin(off), Math.cos(off));
     if (!pinned && Math.abs(apart) > SLACK) wordsYaw += apart - Math.sign(apart) * SLACK;
     near.position.copy(eyes);
-    near.quaternion.fromArray(level(wordsYaw));
+    near.quaternion.fromArray(follow.stay && !pinned ? aim.front : level(wordsYaw));
     for (const { mesh, at, lean, up, size } of hung) {
       const on = pinned ? screen.group : near;
       if (mesh.parent !== on) on.add(mesh);
@@ -444,6 +461,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
       }
       hands.update(dt);
       if (!hands.pinned) screen.move(eyes);
+      if (follow.stay && !hands.pinned && !menu.open) aim.come(facing.toArray(), reach(), dt); // the menu is looked at by itself
     }
     feed.refresh();
     let there = !!current?.picture && feed.ready;
@@ -479,7 +497,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     hang();
     menu.update();
     words.show(there && current.on ? '' : status());
-    readout.show(hands.hint || (there && deep && inVR ? tip() : '') || (showNumbers ? numbers : ''));
+    readout.show(hands.hint || (mine?.trouble ? `Your camera${mine.pairs ? 's' : ''} didn’t start.\nOutside VR, this page says why.` : '') || (there && deep && inVR ? tip() : '') || (showNumbers ? numbers : ''));
     renderer.render(scene, camera);
     if (lookSoon && canLook) {
       try {
@@ -524,7 +542,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
   link.session.on('self', (self) => ($('me').textContent = self.name));
 
   /** @param {Camera} c */
-  const ask = (c) => link.watch.send({ key }, c.id);
+  const ask = (c) => link.watch.send({ key, eyes: !!mine }, c.id);
   link.session.on('join', (peer) => {
     if (peer.page !== 'camera' && peer.page !== 'both') return;
     /** @type {Camera} */
@@ -652,13 +670,13 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
 
   // --- the page
 
-  const other = mine ? 'the other headset' : 'the camera';
+  const other = mine?.pairs ? 'the other headset' : 'the camera';
   const Other = other[0].toUpperCase() + other.slice(1);
   /** On a headset, the first page has a button for two that see through each other. Enter presses the one before it. */
-  const looksOn = !mine && !document.querySelector('button[value=both]').hidden;
+  const looksOn = !mine?.pairs && !document.querySelector('button[value=both]').hidden;
   function status() {
     const all = [...cameras.values()];
-    const off = (/** @type {Camera} */ c) => (c.pair ? `The cameras of ${mine ? 'the other headset' : 'that headset'} are off.` : 'The camera has stopped.');
+    const off = (/** @type {Camera} */ c) => (c.pair ? `The cameras of ${mine?.pairs ? 'the other headset' : 'that headset'} are off.` : 'The camera has stopped.');
     if (current?.picture) {
       if (!current.on) return off(current);
       if (current.deep && !current.placed) return 'The camera is finding its place.\nIt should be moved slowly about.';
@@ -671,7 +689,7 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     if (no) return no.pair && looksOn ? 'The other headset turned this one down.\nTo see through each other, go back and choose “Two headsets”.' : `${Other} turned this device down.`;
     if (all.length) return `Found ${other}. Asking it for the picture…`;
     if (seconds > RELAY_WAIT_S && !link.session.relays.open) return 'Can’t reach the servers that introduce the devices.\nCheck the internet connection.';
-    return `Looking for ${mine ? 'another headset' : 'a camera'} with the code ${code}…`;
+    return `Looking for ${mine?.pairs ? 'another headset' : 'a camera'} with the code ${code}…`;
   }
   function draw() {
     const text = status();

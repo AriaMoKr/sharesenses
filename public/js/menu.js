@@ -19,6 +19,7 @@ const TIP = 0.26;
  * @property {string} status
  * @property {boolean} move
  * @property {boolean} lock
+ * @property {boolean} stay
  * @property {boolean} deep  in 3D, where the camera sends that
  * @property {boolean} sendsDeep  it does
  * @property {boolean} inScene  you're in the scene in 3D, where there's no size or distance to choose
@@ -31,7 +32,8 @@ const TIP = 0.26;
  * @property {number} volume  0 to 1
  * @property {boolean} talk
  * @property {boolean} mayTalk  the microphone was allowed before, so nothing has to be asked in here
- * @property {'on'|'off'|'busy'|null} mine  this headset's own cameras, if it is one for others too
+ * @property {boolean} pairs  it's one of two headsets that see and hear each other
+ * @property {'on'|'off'|'busy'|null} mine  this headset's own cameras, if someone sees or wants to see through them
  * @property {{ name: string }|null} [asking]  who wants to see through them
  * @property {boolean} numbers
  */
@@ -41,6 +43,7 @@ const TIP = 0.26;
  * @property {() => void} opened  it opened, and shows what it last did
  * @property {() => void} move
  * @property {() => void} lock
+ * @property {() => void} stay
  * @property {() => void} deep
  * @property {() => void} pin
  * @property {() => void} around
@@ -73,7 +76,7 @@ export function createMenu(act) {
   let pinned = false;
   panel.add({ type: 'text', id: 'status', x: pad, y: 20, w: full, h: 34, text: '', size: 25, color: UI.muted, maxLines: 1 });
   row(66, [['move', '', act.move], ['lock', '', act.lock], ['deep', '', act.deep]]);
-  row(154, [['pin', '', () => (pinned ? act.around() : act.pin())], ['front', 'Put it in front of me', act.front]]);
+  row(154, [['pin', '', () => (pinned ? act.around() : act.pin())], ['front', 'Put in front of me', act.front], ['stay', '', act.stay]]);
   for (const [id, y] of /** @type {const} */ ([['size', 246], ['distance', 314], ['volume', 382]])) {
     panel.add({ type: 'text', id: `${id}Says`, x: pad, y, w: 270, h: 60, text: 'Volume', size: 26, valign: 'middle', maxLines: 1 });
     panel.add({ type: 'slider', id, x: 320, y, w: panel.w - 320 - pad, h: 60, value: 0, onClick: (place) => act[id](place) });
@@ -133,6 +136,7 @@ export function createMenu(act) {
       panel.set('deep', { label: `3D: ${onOff(s.deep)}`, active: s.deep, hidden: !s.sendsDeep, ...place(2, 3) });
       panel.set('pin', { label: pinned ? 'Back around me' : 'Pin to a spot…' });
       panel.set('front', { disabled: pinned });
+      panel.set('stay', { label: `Stay in front: ${onOff(s.stay)}`, active: s.stay && !pinned, disabled: pinned });
       panel.set('size', { value: s.size, hidden: s.inScene });
       panel.set('sizeSays', { text: s.inScene ? 'In 3D, everything is as large and as far as it is.' : `Size: ${s.sizeSays}`, w: s.inScene ? full : 270 });
       panel.set('distance', { value: s.distance, hidden: pinned || s.inScene });
@@ -140,8 +144,8 @@ export function createMenu(act) {
       panel.set('volume', { value: s.volume });
       const m = s.mine ? 3 : 2;
       panel.set('sound', { label: `Sound: ${onOff(s.sound)}`, active: s.sound, ...place(0, m) });
-      panel.set('talk', { label: s.mine ? `My voice: ${onOff(s.talk)}` : s.mayTalk ? `Talk back: ${onOff(s.talk)}` : 'Talk back: on the page', active: s.talk, disabled: !s.mayTalk, ...place(1, m) });
-      panel.set('mine', { label: `My cameras: ${s.mine === 'busy' ? '…' : s.mine}`, active: s.mine === 'on', disabled: s.mine === 'busy', hidden: !s.mine, ...place(2, 3) });
+      panel.set('talk', { label: s.pairs ? `My voice: ${onOff(s.talk)}` : s.mayTalk ? `Talk back: ${onOff(s.talk)}` : 'Talk back: on the page', active: s.talk, disabled: !s.mayTalk, ...place(1, m) });
+      panel.set('mine', { label: `${s.pairs ? 'My cameras' : 'My camera'}: ${s.mine === 'busy' ? '…' : s.mine}`, active: s.mine === 'on', disabled: s.mine === 'busy', hidden: !s.mine, ...place(2, 3) });
       panel.set('usual', { label: pinned ? '60 cm' : 'Life-size', disabled: s.inScene });
       panel.set('numbers', { active: s.numbers });
     },

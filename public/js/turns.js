@@ -45,15 +45,20 @@ export function pointing({ alpha, beta, gamma }, screenAngle = 0, front = false)
 /** Which way a headset's cameras point, from the way its wearer faces: some way down from there. @param {number[]} facing @param {number} down  radians */
 export const lookingOut = (facing, down) => times(facing, about(1, 0, 0, -down));
 
+/** The way it looks, of length 1. @param {number[]} q */
+const along = ([x, y, z, w]) => [-2 * (x * z + w * y), -2 * (y * z - w * x), -1 + 2 * (x * x + y * y)];
+
+/** How far up a direction is, radians. @param {number[]} q */
+export const height = (q) => Math.asin(Math.min(1, Math.max(-1, along(q)[1])));
+
 /**
  * Which way a direction heads, level: radians to the left of -z. Straight up or down, its upper edge
  * tells, as for someone looking at their feet.
  * @param {number[]} q
  */
-export function heading([x, y, z, w]) {
-  let fx = -2 * (x * z + w * y);
-  const fy = -2 * (y * z - w * x);
-  let fz = -1 + 2 * (x * x + y * y);
+export function heading(q) {
+  const [x, y, z, w] = q;
+  let [fx, fy, fz] = along(q);
   if (Math.hypot(fx, fz) < 0.2) {
     const s = fy > 0 ? -1 : 1;
     fx = s * 2 * (x * y - w * z);
@@ -80,34 +85,67 @@ export function readTurn(data) {
 const LEASH = 0.08;
 const BACK_S = 1;
 
+/** How soon it is before you again once you have turned from it: within about 4.7 / COME s. And how close that is, radians. */
+const COME = 6;
+const THERE = 0.035;
+
 /**
  * Which way the screen faces: level, the way it was put, or turned as the camera is. The camera's
  * heading is lined up with the way the screen was put, so that it doesn't jump when it begins to turn.
- * Or it is locked: it stays before you, and what the camera sees goes past in it.
+ * Or it is locked: it stays before you, and what the camera sees goes past in it. Then it can also come
+ * along when you turn yourself.
  */
 export function createAim() {
   let put = 0;
+  /** How far up it is: level, unless it comes along with you. */
+  let rise = 0;
+  /** Whether it is on its way to where you look now, and how fast it goes, to the left and up: radians/s. */
+  let coming = false;
+  let speed = [0, 0];
+  const front = () => times(level(put), about(1, 0, 0, rise));
   /** What to add to the camera's heading; null until it's lined up. @type {number|null} */
   let apart = null;
   let q = level(0);
   /** Locked: the way the camera points that is straight ahead, which comes after it. @type {number[]|null} */
   let ahead = null;
   return {
-    /** Puts it straight ahead of someone facing `yaw`, wherever the camera now points. @param {number} yaw */
-    place(yaw) {
+    /** Straight ahead, where it was put or has come to. */
+    get front() {
+      return front();
+    },
+    /** Puts it straight ahead of someone facing `yaw`, wherever the camera now points. @param {number} yaw @param {number} [up]  and so far up */
+    place(yaw, up = 0) {
       put = yaw;
+      rise = up;
+      coming = false;
+      speed = [0, 0];
       apart = ahead = null;
-      q = level(yaw);
+      q = front();
     },
     /** The camera is another, or looks out of its other side: lines up anew, the screen staying put. */
     loosen() {
       put = heading(q);
       apart = ahead = null;
     },
-    /** Level, staying the way it faces. */
+    /** Staying the way it faces, and level again. */
     hold() {
       if (apart !== null || ahead) this.loosen();
-      return (q = level(put));
+      return (q = front());
+    },
+    /**
+     * Comes along with you, before `hold` or `lock`. Tied to your head you could never look at its edges. So it stays
+     * where it is as long as you look at it, and once you look past it, it glides to where you look now.
+     * @param {number[]} facing  which way you do @param {number[]} reach  how far aside, and up or down, that is still at it: radians @param {number} dt  s
+     */
+    come(facing, [aside, up], dt) {
+      const its = times(undo(front()), facing);
+      if (Math.abs(heading(its)) > aside || Math.abs(height(its)) > up) coming = true;
+      const left = heading(facing) - put;
+      const to = [Math.atan2(Math.sin(left), Math.cos(left)), height(facing) - rise];
+      if (Math.hypot(...to) < THERE) coming = false;
+      speed = speed.map((v, i) => (coming ? v + (COME * COME * to[i] - 2 * COME * v) * dt : v * Math.exp(-2 * COME * dt)));
+      put += speed[0] * dt;
+      rise += speed[1] * dt;
     },
     /** As the camera is turned. @param {number[]} way  where it points */
     turn(way) {
@@ -129,7 +167,7 @@ export function createAim() {
       const part = far ? (Math.sin(off / 2) / far) * (w < 0 ? -1 : 1) : 0;
       const left = [x * part, y * part, z * part, Math.cos(off / 2)];
       ahead = times(way, undo(left));
-      return (q = times(level(put), left));
+      return (q = times(front(), left));
     },
   };
 }

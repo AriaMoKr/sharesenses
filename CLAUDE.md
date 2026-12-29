@@ -41,7 +41,9 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   off the page's thread. `aside.js`: small pictures worked out on the side, for `relief.js` and `glance.js`.
 - `viewer-page.js`: the headset: asking the camera, the scene, VR and AR, the sound both ways.
 - Two headsets that see through each other: `both.js` opens `viewer-page.js` and `camera-page.js` on one page, by one
-  link that stays while the cameras come and go. `pair-camera.js` (both front cameras, kept in step, sent as one picture
+  link that stays while the cameras come and go. It does for every headset: one that watches a tablet has its own left
+  camera at hand (`one` in camera-page.js, `openPairCamera({ one })`), for whoever holds the tablet. `their-view.js`, on
+  the tablet: asks for that, and shows it. `pair-camera.js` (both front cameras, kept in step, sent as one picture
   twice as wide), `pair.js`, pure: which two they are, what makes a pair, when each eye may have its own. The headset's
   page has its own cameras as `mine` (`Mine` in camera-page.js), for its menu, and tells them which way its wearer faces.
 - `menu.js` (the menu in VR, on common's `Panel`, and bare hands' small button for it) and `hands.js`
@@ -52,7 +54,7 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   (words in space): three.
 - `turns.js`, pure: which way the camera points. `pointing` (a deviceorientation event to a quaternion),
   `createTurns` (where it pointed at a time, from readings by the camera's clock), `createAim` (the
-  screen's own direction, lined up with it, or locked before you). `timing.js`, pure: how much earlier frames were taken than
+  screen's own direction, lined up with it, or locked before you, and then perhaps coming along with you). `timing.js`, pure: how much earlier frames were taken than
   they say, found by laying the picture's sliding over the sensor's turning.
 - `pin.js`, pure: which spot a pointer means, how a screen stands so that it faces you with the point you
   hold at your ray (`stand`), and where a pinned one goes when the headset recentres (`jumped`, `carry`).
@@ -63,7 +65,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - `tools/cert.mjs` makes this computer's certificates in `~/.telep`, never in the project: an authority
   limited by name constraints, and the server's, renewed when the address changes or it nears its end.
   Its tests need openssl, and are skipped without it.
-- Messages on the layer's `watch` channel: a viewer sends `{ key }`, a camera answers
+- Messages on the layer's `watch` channel: a viewer sends `{ key, eyes }` (`eyes`: it has a camera to see through), and
+  `{ key, done }` when it has seen enough; so does a tablet to a headset. A camera answers
   `{ state: 'asking'|'allowed'|'refused', mm, front, on, deep, placed, pair, points }` (`deep`: it sends in 3D;
   `placed`: AR knows where the tablet is; `pair`: the picture is one for each eye, side by side; `points`: false while a
   headset doesn't know which way it looks, as out of VR). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
@@ -103,6 +106,10 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   glides back, so what trembles is the picture's place and not what is in it. That goes by the same timing as unlocked. In 3D
   `stage.turn` turns the scene about the camera by the same, so the shader doesn't know of it: the page learns the camera's
   place a frame or two late, but the way the scene is turned changes smoothly.
+- **To stay in front of you, it isn't tied to your head** (`come`): then you could never look at its edges. It stays while you
+  look at it (`reach()`), and else glides after you. Not while the menu is open, which hangs lower and is looked at by itself.
+- **A headset's camera starts only by its wearer's own Allow, each time.** So with `one`, nobody is let in for having been
+  allowed before, and the camera goes off with the last one who saw through it (`enough()`).
 - **In 3D a picture must be laid over its own depth and place**, and Chrome doesn't say which of the camera's
   pictures it shows. So each has its number written into it, and the shader reads it and looks the rest up:
   no timing, no reading back. The page itself learns the number a frame or two later (`relief.seen`), which is
