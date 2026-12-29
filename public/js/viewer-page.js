@@ -693,7 +693,11 @@ export function open(code, { link = connect({ code, page: 'viewer' }), mine = nu
     draw();
     showMenu();
   }, 1000);
-  if (mine) mine.changed = showMenu;
+  if (mine)
+    mine.changed = () => {
+      showMenu();
+      if (current?.sound && speaker.paused) playSound(); // it may have been a touch, which the sound was waiting for
+    };
   addEventListener('pagehide', () => link.leave());
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // Back: the session was left
   draw();

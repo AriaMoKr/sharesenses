@@ -5,7 +5,7 @@ Guidance for Claude Code in this repository.
 ## What this is
 
 A telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a
-screen in the direction the camera points (three.js 0.186, plain ES modules, no bundler or build step). `README.md` covers
+screen in the direction the camera points. Or two Quest 3s see through each other, in depth (three.js 0.186, plain ES modules, no bundler or build step). `README.md` covers
 running it on the devices, using it, what the numbers mean and what has been measured. `public/` is the
 whole site. It uses AriaMoKr/layersharedsession to connect and AriaMoKr/common for its tools, as the
 Hallway's sites do.
@@ -16,6 +16,7 @@ Hallway's sites do.
 npm install   # postinstall: common's vendor copy, what vendor.json lists into public/vendor/ (gitignored)
 npm start     # common's dev server on http://127.0.0.1:8097/ (for a device: adb reverse tcp:8097 tcp:8097)
 npm run https # tools/serve-https.mjs: the same, and https on 8497 for the home network, with tools/cert.mjs's certificate
+npm run partner -- <code>  # tools/partner.mjs: this computer stands in for the second of two headsets, and sends back what it gets
 npm test      # node --test "test/*.test.js"
 npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay of its own. Its parts
               # run up to four at once, each in a Chrome of its own; npm run e2e -- pin swing for some
@@ -23,7 +24,7 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 
 ## Layout
 
-- `main.js`: the first page. The role (`?as=camera|viewer`) and the code (`?room=`) go in the address,
+- `main.js`: the first page. The role (`?as=camera|viewer|both`) and the code (`?room=`) go in the address,
   then the role's module is imported, so the camera never loads three.
 - `link.js`: joins through the layer's `joinSession`, then asks Trystero's `joinRoom` for the same
   room, which gives the one already joined, to send streams. The layer has no video of its own.
@@ -39,6 +40,10 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   pure (where the scene stands around you, and when it takes you along). `depth-worker.js` unpacks the depth
   off the page's thread. `aside.js`: small pictures worked out on the side, for `relief.js` and `glance.js`.
 - `viewer-page.js`: the headset: asking the camera, the scene, VR and AR, the sound both ways.
+- Two headsets that see through each other: `both.js` opens `viewer-page.js` and `camera-page.js` on one page, by one
+  link that stays while the cameras come and go. `pair-camera.js` (both front cameras, kept in step, sent as one picture
+  twice as wide), `pair.js`, pure: which two they are, what makes a pair, when each eye may have its own. The headset's
+  page has its own cameras as `mine` (`Mine` in camera-page.js), for its menu, and tells them which way its wearer faces.
 - `menu.js` (the menu in VR, on common's `Panel`, and bare hands' small button for it) and `hands.js`
   (rays, buttons, gestures and sticks; pinning and dragging the picture). `viewer-page.js` gives the menu
   what to show (`showMenu`) and what its buttons do, by pressing the page's own switches where it has them.
@@ -59,11 +64,13 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   limited by name constraints, and the server's, renewed when the address changes or it nears its end.
   Its tests need openssl, and are skipped without it.
 - Messages on the layer's `watch` channel: a viewer sends `{ key }`, a camera answers
-  `{ state: 'asking'|'allowed'|'refused', mm, front, on, deep, placed }` (`deep`: it sends in 3D; `placed`: AR
-  knows where the tablet is). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
+  `{ state: 'asking'|'allowed'|'refused', mm, front, on, deep, placed, pair, points }` (`deep`: it sends in 3D;
+  `placed`: AR knows where the tablet is; `pair`: the picture is one for each eye, side by side; `points`: false while a
+  headset doesn't know which way it looks, as out of VR). Streams carry `{ kind: 'picture'|'sound'|'voice' }`. On the `turn` channel, 40
   bytes for each reading of the motion sensor: the camera's time and a quaternion. On the `depth` channel, one
   message for each picture in 3D: `depth.js`'s `Taken`.
-- `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly.
+- `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly. `tools/made-up-quest.js`: a Quest's
+  cameras, likewise. `tools/echo.js`: a headset that sends back what it gets, for the e2e and `tools/partner.mjs`.
 - `docs/`: the README's sketches. GitHub and GitLab show them as images, so each has its own card, its own colours for
   light and dark, and drawn arrowheads, and loads nothing (tested).
 
@@ -73,6 +80,18 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   sends streams, for viewers whose state is `allowed`; `tellTurn` and `tellDepth` go to `watching()`. Sending takes a moment, so `send()` looks again afterwards
   (`v.sent` is another array once the device was sent away). The e2e checks both, also for two quick
   taps. Turning a device down also forgets that it was allowed.
+- **A Quest's browser gives a page the avatar's camera**, unless it asks for `facingMode: { exact: 'environment' }` and
+  "Headset cameras" is allowed. Then "camera 1" is the left one, though it's listed after "camera 2": go by the number. With
+  the two swapped, near and far are reversed, which looks odd rather than wrong.
+- Both cameras run at 60 a second and a page gets every second picture, so the two streams are of the same moments or
+  half a beat apart, and a lost picture changes that. Their timestamps share a clock. `pair-camera.js` opens the right one
+  anew until they match.
+- **Don't show two cameras in `<video>`s on the page:** it crashed the tab in Chrome 158. The headset's page shows its
+  wearer what is sent in a small canvas.
+- In a picture for each eye, each eye's plane is centred before that eye (`screen.split`), so that what is far away is far
+  away. Pinned, both planes are where the picture is. `sizeOf()` is the size of one of the two, not of the video.
+- How far a Quest's cameras look down (`LOOKS_DOWN`, 11°) isn't confirmed. `adb shell dumpsys media.camera` would tell,
+  by `android.lens.poseRotation`.
 - After **Stop camera** the old session takes a moment to leave, and a headset may still ask in it.
   `join()`'s listeners ignore that (`over()`); noted, it was taken for served after a restart.
 - **The screen turns only with a new frame**, to where the camera pointed when that frame was taken. Then

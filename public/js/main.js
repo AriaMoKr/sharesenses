@@ -4,6 +4,8 @@ import { codeInAddress, freshCode, keepCode, lastCode, readCode } from './code.j
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const ROLES = { camera: () => import('./camera-page.js'), viewer: () => import('./viewer-page.js'), both: () => import('./both.js') };
+/** @param {unknown} name @returns {name is keyof typeof ROLES} */
+const isRole = (name) => typeof name === 'string' && Object.hasOwn(ROLES, name);
 /** What each shows: a headset that is a camera too has both. */
 const SHOWS = { camera: ['camera'], viewer: ['viewer'], both: ['viewer', 'camera'] };
 
@@ -62,11 +64,11 @@ $('start-form').onsubmit = (e) => {
     $('code').focus();
     return;
   }
-  become(e.submitter?.value in ROLES ? e.submitter.value : 'viewer', typed);
+  become(isRole(e.submitter?.value) ? e.submitter.value : 'viewer', typed);
 };
 
 if (!window.isSecureContext) {
   // Browsers give the camera and VR only to pages that came safely.
   $('start-error').textContent = 'Open this page over https, or as http://localhost. At this address the browser won’t allow the camera or VR.';
   for (const b of $('start-form').querySelectorAll('button[name=as]')) b.disabled = true;
-} else if (code && role in ROLES) become(/** @type {keyof typeof ROLES} */ (role), code);
+} else if (code && isRole(role)) become(role, code);

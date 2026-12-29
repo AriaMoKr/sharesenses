@@ -2,8 +2,9 @@
 
 A tablet or phone stands where you want to be, or is carried about there, and sends its camera and
 sound. A Quest 3 shows the picture life-size in the direction the camera points, in VR or over your own
-room, and can talk back. From a tablet with Google's AR it can come [in 3D](#in-3d). It's a test bench: it
-says how late the picture is, how sharp it is and what holds it back.
+room, and can talk back. From a tablet with Google's AR it can come [in 3D](#in-3d), and two Quests can
+[see through each other](#two-headsets). It's a test bench: it says how late the picture is, how sharp it is and
+what holds it back.
 
 It is a static site, run peer to peer over WebRTC. The devices find each other as the shared sessions
 of the Hallway's sites do, through [layersharedsession](https://github.com/AriaMoKr/layersharedsession)
@@ -36,8 +37,8 @@ round. You hear the work, and they hear your tips from the tablet beside them.
 
 ![Someone hammers at a workbench. A small model of that stands on your own table, and you tell them what to do.](docs/helping.svg)
 
-**Through each other's eyes.** Two Quest 3s see in depth what the other one looks at, and their wearers hear each
-other. New, and being finished: it has not been tried with two real headsets.
+**Through each other's eyes.** [Two Quest 3s](#two-headsets) see in depth what the other one looks at, and their
+wearers hear each other.
 
 ![Two people in their own rooms, each wearing a Quest 3. One sees the other's cat in depth, the other one sees their cup, and they hear each other.](docs/two-headsets.svg)
 
@@ -54,8 +55,8 @@ in a room.
 
 With one camera, both eyes see the same flat picture, or a scene whose depth the tablet has worked out. Two phones
 of the same model, side by side, would give each eye a picture of its own. That is real depth, with no edges to work
-out. **None of this is built yet.** It takes the phones, a plate to hold them, and a mode in this page that shows each
-eye its own picture.
+out. **None of this is built yet.** It takes the phones, a plate to hold them, and a way to put their pictures side by
+side in one: such a picture the page can show by now, each half to its eye, as from [another headset](#two-headsets).
 
 **The mount.** Both stand upright on one rigid plate that stops below their cameras. A Galaxy S24 is 70.6 mm wide, so
 the lenses are some 73 mm apart. Eyes are about 63 mm apart, so things would look some 14% smaller than they are.
@@ -243,6 +244,35 @@ What it can't do:
   painted on what was there before. Moving the tablet a little measures anew.
 - Everything is as large and as far as it is, so there's no size or distance to set.
 
+## Two headsets
+
+Two Quest 3s can see through each other. Each one sends what its two front cameras see, which are about as far apart
+as eyes, and shows you what the other's see, one for each eye. So things have depth, without any of it being worked
+out. Both ways run at once, with the sound.
+
+1. **On both**, open the page, enter the same code, and choose **Two headsets**.
+2. **On both**, tap **Start my cameras**, and allow them. The browser may give the page only your avatar. It says so
+   then: tap the lock to the left of the address, allow **Headset cameras**, and start them again.
+3. **On both**, tap **Allow** for the other one. That's asked once for each headset; in VR it's asked there.
+4. **On both**, choose **Enter VR**, or **Show it in my room**. The trigger or a pinch puts the picture before you.
+
+- The picture hangs where the other one looks, and what is in it stays put as they look about. They decide what you
+  see: 72° across, and 58° up and down.
+- Things are as large and as far as they are. You can't lean round them, as those eyes are on the other one's head.
+  **3D: off** in the menu gives both eyes the same picture.
+- With one head tipped sideways against the other by more than 20°, one eye's picture would be higher than the
+  other's, and you'd see double. Both eyes get the same one then.
+- **My cameras** and **My voice** in the menu turn off what you send, and on again.
+- A tablet, a phone or a computer can look on, with the same code, as **This is the headset**. It gets the left eye's
+  picture.
+
+It has not been tried with two real headsets yet. With only one, a computer can stand in for the other. It sends back
+what it gets, so you see your own room, after the way there and back:
+
+```bash
+npm run partner -- <code>    # beside npm start or npm run https, with the code the headset shows
+```
+
 ## Life-size
 
 Things look life-size when the screen fills the same angle as the lens sees. The camera page sets the
@@ -322,7 +352,19 @@ On a Galaxy Tab S7 (Chrome 159) and a Quest 3 (browser 158), over home Wi-Fi (20
   The headset draws 90 frames a second, about one of them late, with its graphics chip some 30% busy at 456 MHz.
 - AR ends when another app comes to the front. The ordinary camera is back once the page is on the screen again.
 
-In Chrome 156 on one PC (2026-12-27):
+On one Quest 3 (browser 158), with a page made for the test (2026-12-29):
+
+- **Its two front cameras run at once** for a web page, 1280 × 960 each and even 1728 × 1728, 30 pictures a second,
+  also in VR and over one's own room. The headset still draws 90 a second.
+- Both take their pictures at the same moment, or 17 ms apart once one stream has lost a picture. With one of them
+  opened anew until they matched, both eyes saw the same moment 99% of the time.
+- A picture is in the page 22 ms after its light, and shows 72° across.
+- **Sent to itself**, both as one picture of 2560 × 960: 69 ms from the light to being on show, without the way over
+  Wi-Fi, at 9 Mbit/s. As H265, the chip codes one in 11 ms and decodes it in 7. The quality looked good, and things
+  had depth.
+- Not known yet: how it is between two headsets, and how far down their cameras look. The page takes that to be 11°.
+
+In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 
 - **Starting:** left to itself, Chrome sent the picture at 480 × 270 for more than 11 s. It now starts
   at 1920 × 1080 (`public/js/sdp.js`).
@@ -343,6 +385,9 @@ In Chrome 156 on one PC (2026-12-27):
   figure, a slanted bar and a thin pole, outlines were 1.6 to 2.5 times as long as they are, for all their
   corners; now it's 1.1 times. At rest, 0.1% of the scene changes from one picture to the next. Drawing it takes
   the graphics chip half as long, and each new picture a little longer.
+- **Two headsets:** both made up, one of them in a room that is known exactly. A post 80 cm from its wearer was
+  within 0.1° of where it is, for each eye of the other. While its wearer looked about, the post stayed within 0.2° of
+  its place as a rule, and within 0.5 to 0.9° 95% of the time.
 - **The delay figure**, checked against the time drawn into the picture itself: with an easy scene,
   true 56 ms, shown 47 to 49; with a busy one, true 251 to 264 ms, shown 258 to 275. One reading, as
   the delay jumped, was 57 ms too low.

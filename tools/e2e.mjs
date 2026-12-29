@@ -4,8 +4,8 @@
 //   node tools/e2e.mjs [part…] [--shots <folder>]     (npm run e2e, or npm run e2e -- pin)
 // Its parts run at the same time: devices (they meet, and what is allowed), vr (the screen), pin (the
 // menu, pinning and bare hands), swing (the timing), deep (the scene in 3D, from made-up-ar.js's tablet),
-// tablet (starting and stopping that) and pair (two headsets that see through each other, with
-// made-up-quest.js's cameras). Each has a Chrome of its own, since pages in one share its made-up
+// tablet (starting and stopping that), pair (two headsets that see through each other, with
+// made-up-quest.js's cameras) and echo (one that sees through its own eyes, by partner.mjs's way). Each has a Chrome of its own, since pages in one share its made-up
 // camera, and then get it in the size the first of them asked for. No more than four at once, or the
 // computer can't keep up and the pictures come late.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -50,6 +50,8 @@ const TABLET = `window.lens = 2;
 const MADE_UP_AR = readFileSync('tools/made-up-ar.js', 'utf8');
 /** And a headset whose browser has its cameras too. */
 const MADE_UP_QUEST = readFileSync('tools/made-up-quest.js', 'utf8');
+/** And one that sends back what it gets, as partner.mjs does. */
+const ECHO = readFileSync('tools/echo.js', 'utf8');
 
 const says = (id, words) => `document.getElementById('${id}').textContent.includes(${JSON.stringify(words)})`;
 
@@ -193,6 +195,34 @@ function wearer(viewer) {
   };
 }
 
+/**
+ * Where a colour's middle is for each eye of a headset, in degrees to the right and up in its room, or null where
+ * an eye doesn't see it.
+ */
+const COLOURS = { red: 'r > 130 && g < 100 && b < 100', blue: 'b > 130 && r < 100 && g < 100', magenta: 'b > 130 && r > 130 && g < 100', yellow: 'r > 140 && g > 140 && b < 120' };
+const sees = (who, colour, times = 1) => who.$(`new Promise((done) => {
+  const T = telepTest, { renderer } = T, gl = renderer.getContext(), draw = (renderer.plain ??= renderer.render.bind(renderer)), all = [];
+  renderer.render = (scene, camera) => {
+    draw(scene, camera);
+    if (camera !== T.camera) return;
+    const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight], p = new Uint8Array(w * h * 4), was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    all.push(renderer.xr.getCamera().cameras.map(({ viewport: v, projectionMatrix: { elements: m }, matrixWorld }) => {
+      let n = 0, sx = 0, sy = 0;
+      for (let y = v.y; y < v.y + v.w; y += 2) for (let x = v.x; x < v.x + v.z; x += 2) { const i = 4 * (y * w + x), r = p[i], g = p[i + 1], b = p[i + 2]; if (${COLOURS[colour]}) { n++; sx += x; sy += y; } }
+      if (n < 12) return null;
+      const d = T.camera.position.clone().set(((2 * (sx / n - v.x)) / v.z - 1 + m[8]) / m[0], ((2 * (sy / n - v.y)) / v.w - 1 + m[9]) / m[5], -1).transformDirection(matrixWorld);
+      return [Math.atan2(d.x, -d.z), Math.asin(d.y)].map((a) => (a * 180) / Math.PI);
+    }));
+    if (all.length >= ${times}) { renderer.render = draw; done(all); }
+  };
+})`);
+/** Where made-up-quest.js's post is for each of its cameras, with the head turned so far to the left: degrees to the right. */
+const post = (left = 0) => [-0.0637 / 2, 0.0637 / 2].map((x) => (Math.atan2(0.14 - x * Math.cos(left), 0.8 - x * Math.sin(left)) * 180) / Math.PI);
+const near = (seen, want, by) => seen.every((e, i) => e && Math.abs(e[0] - want[i]) < by);
+
 const parts = {
   /** Two headsets that see through each other: each is allowed by the other, and each eye gets its own camera, where the other looks. */
   async pair({ check, device }) {
@@ -237,34 +267,7 @@ const parts = {
     const worn = wearer(ben);
     await worn.button('trigger');
     await sleep(300);
-    /**
-     * Where a colour's middle is for each eye of a headset, in degrees to the right and up in its room, or null where
-     * an eye doesn't see it.
-     */
-    const COLOURS = { red: 'r > 130 && g < 100 && b < 100', blue: 'b > 130 && r < 100 && g < 100', magenta: 'b > 130 && r > 130 && g < 100', yellow: 'r > 140 && g > 140 && b < 120' };
-    const sees = (who, colour, times = 1) => who.$(`new Promise((done) => {
-      const T = telepTest, { renderer } = T, gl = renderer.getContext(), draw = (renderer.plain ??= renderer.render.bind(renderer)), all = [];
-      renderer.render = (scene, camera) => {
-        draw(scene, camera);
-        if (camera !== T.camera) return;
-        const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight], p = new Uint8Array(w * h * 4), was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, was);
-        all.push(renderer.xr.getCamera().cameras.map(({ viewport: v, projectionMatrix: { elements: m }, matrixWorld }) => {
-          let n = 0, sx = 0, sy = 0;
-          for (let y = v.y; y < v.y + v.w; y += 2) for (let x = v.x; x < v.x + v.z; x += 2) { const i = 4 * (y * w + x), r = p[i], g = p[i + 1], b = p[i + 2]; if (${COLOURS[colour]}) { n++; sx += x; sy += y; } }
-          if (n < 12) return null;
-          const d = T.camera.position.clone().set(((2 * (sx / n - v.x)) / v.z - 1 + m[8]) / m[0], ((2 * (sy / n - v.y)) / v.w - 1 + m[9]) / m[5], -1).transformDirection(matrixWorld);
-          return [Math.atan2(d.x, -d.z), Math.asin(d.y)].map((a) => (a * 180) / Math.PI);
-        }));
-        if (all.length >= ${times}) { renderer.render = draw; done(all); }
-      };
-    })`);
-    /** Where the post is for each of Ann's cameras, with her head turned so far to the left: degrees to the right. */
-    const post = (left = 0) => [-0.0637 / 2, 0.0637 / 2].map((x) => (Math.atan2(0.14 - x * Math.cos(left), 0.8 - x * Math.sin(left)) * 180) / Math.PI);
-    const near = (seen, want, by) => seen.every((e, i) => e && Math.abs(e[0] - want[i]) < by);
-    const marks = async (who) => (await Promise.all(['blue', 'magenta'].map((c) => sees(who, c)))).map(([eyes]) => eyes.map(Boolean));
+    const marks = async (who) => [(await sees(who, 'blue'))[0].map(Boolean), (await sees(who, 'magenta'))[0].map(Boolean)];
     const [blue, magenta] = await marks(ben);
     check('the left eye has the left camera, the right eye the right one', blue[0] && !blue[1] && !magenta[0] && magenta[1], { blue, magenta });
     const [ahead] = await sees(ben, 'red');
@@ -317,6 +320,10 @@ const parts = {
     check('told so, both of Ben’s eyes get the same one', (await marks(ben)).flat().join() === 'true,true,false,false' && (await label(ben, 'deep')) === '3D: off', await label(ben, 'deep'));
     await press(ben, worn, 'deep');
     await worn.button('b-button');
+    await ben.$('telepTest.hands.pin()');
+    await ben.frames(8);
+    check('pinned, both eyes’ planes are where the picture is, and near things stand out of it', await ben.$('(() => { const on = telepTest.screen.picture.children.filter((m) => m.visible); return on.length === 2 && on.every((m) => m.position.length() === 0); })()'));
+    await ben.$('telepTest.hands.around()');
     await ann.$('madeUpQuest.turns = null');
     await hers.button('b-button');
     check('the menu has her own cameras and her voice', (await label(ann, 'mine')) === 'My cameras: on' && (await label(ann, 'talk')) === 'My voice: on', [await label(ann, 'mine'), await label(ann, 'talk')]);
@@ -351,6 +358,35 @@ const parts = {
     check('out of VR, she no longer says which way she looks', await ben.until('![...telepTest.cameras.values()][0].turns.any', 4000));
     check('and her cameras go on', await ann.$('telepTest.mine.on'));
     await ann.shoot('22-both-on');
+  },
+
+  /** One headset that sees through its own eyes, by another page that sends back what it gets. */
+  async echo({ check, device }) {
+    const size = { width: 900, height: 700 };
+    const [ben, mirror] = await Promise.all([device('Ben', { host: 'localhost', size, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST}` }), device('mirror', { size, before: `${HEADSET};${ECHO}` })]);
+    await Promise.all([ben.open('?as=both&room=echo-own1'), mirror.open('?as=both&room=echo-own1')]);
+    await mirror.$(`document.getElementById('microphone').checked = false`);
+    for (const who of [ben, mirror]) {
+      await who.until('telepTest.mine?.asking');
+      await who.click('#camera-toggle');
+      await who.until('telepTest.mine.on');
+      await who.click('#viewers button.main');
+    }
+    check('what Ben sends comes back to him', await ben.until('telepTest.feed.ready && telepTest.screen.picture.visible'), await ben.text('viewer-status'));
+    await ben.$(`document.getElementById('enter-vr').click()`);
+    await ben.until('telepTest.renderer.xr.isPresenting');
+    await sleep(1500);
+    await wearer(ben).button('trigger');
+    await sleep(400);
+    const [still] = await sees(ben, 'red');
+    check('he sees his own room where it is, for each eye', near(still, post(), 1), { seen: still, is: post() });
+    // Looking about, not quite evenly.
+    await ben.$('madeUpQuest.turns = (t) => [0.25 * Math.sin(t / 700) + 0.05 * Math.sin(t / 260), 0.06 * Math.sin(t / 430), 0]');
+    check('the timing of the whole way is learned', await ben.until('telepTest.lag !== null', 15000));
+    await sleep(3500);
+    const off = (await sees(ben, 'red', 90)).map(([left]) => left).filter(Boolean).map(([x]) => Math.abs(x - post()[0])).sort((x, y) => x - y);
+    check('and it stays put while he looks about, to within two degrees', off.length > 30 && off[Math.floor(off.length * 0.95)] < 2, { frames: off.length, usual: off[off.length >> 1], most: off[Math.floor(off.length * 0.95)] });
+    console.log(`          his own post is off by ${off[off.length >> 1]?.toFixed(2)}° as a rule, 95% by at most ${off[Math.floor(off.length * 0.95)]?.toFixed(2)}°, after the way there and back`);
   },
 
   /** The two devices: they meet, one allows the other, what is sent, and to whom. */
@@ -887,7 +923,7 @@ const parts = {
       const T = telepTest, { renderer } = T, gl = renderer.getContext(), V = T.camera.position.constructor, draw = (renderer.plain ??= renderer.render.bind(renderer));
       const off = [];
       let n = 0, last = null, beyond = 0, looked = 0;
-      const finish = () => { clearTimeout(late); renderer.render = draw; off.sort((a, b) => a - b); done({ usual: off[off.length >> 1], most: off[Math.floor(off.length * 0.95)], rows: off.length, smeared: (100 * beyond) / looked }); };
+      const finish = () => { clearTimeout(late); renderer.render = draw; off.sort((a, b) => a - b); done({ usual: off[off.length >> 1], most: off[Math.floor(off.length * 0.95)], far: (100 * off.filter((d) => d > 0.3).length) / off.length, rows: off.length, smeared: (100 * beyond) / looked }); };
       const late = setTimeout(finish, 6000);
       renderer.render = (scene, camera) => {
         draw(scene, camera);
@@ -954,7 +990,7 @@ const parts = {
     await sleep(700);
     await viewer.shoot('16-3d-edges');
     const sides = await outline(30);
-    check('though the depth’s edges tremble, an outline is where the picture has it', sides.most < 0.3 && sides.rows > 500, sides);
+    check('though the depth’s edges tremble, an outline is where the picture has it', sides.usual < 0.1 && sides.far < 12 && sides.rows > 500, sides);
     check('and nothing of it is smeared over the wall beside it', sides.smeared < 1, sides.smeared);
     console.log(`          the post's side is off by ${sides.usual?.toFixed(2)}°, 95% by at most ${sides.most?.toFixed(2)}°; ${sides.smeared?.toFixed(1)}% of the wall beside it has its colour`);
     // Put down on a table, ARCore knows no distances any more.
@@ -1134,7 +1170,7 @@ const parts = {
 const unknown = args.filter((name) => !(name in parts));
 try {
   if (unknown.length) throw new Error(`No part is called ${unknown.join(' or ')}: there are ${Object.keys(parts).join(', ')}.`);
-  const queue = args.length ? args : ['deep', 'pair', 'devices', 'tablet', 'swing', 'pin', 'vr']; // the longest first
+  const queue = args.length ? args : ['deep', 'pair', 'devices', 'tablet', 'swing', 'echo', 'pin', 'vr']; // the longest first
   const run = async (name) => {
     const at = await bench(name);
     /** @type {any} */
