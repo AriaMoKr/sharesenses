@@ -77,8 +77,7 @@ you were as small as its people.
 ![A phone stands on the first wagon of a model train, which goes past a little house towards a tunnel. You sit in a wheelchair with the Quest on and wave, and the village and the tunnel are as large as if you stood on the rails.](docs/model-train.svg)
 
 **The view from the top.** A friend climbs the lighthouse with the tablet, and you see the sea from up there while you
-wait below. Away from home, that needs [the page online](#anywhere-on-gitlab-pages), and a network that
-[lets the devices reach each other](#limits).
+wait below. Away from home, that needs a network that [lets the devices reach each other](#limits).
 
 ![A friend stands at the top of a lighthouse with the tablet, above many steps. You wait below in your wheelchair with the Quest on, and see the sea with a sailing boat as they do.](docs/view-from-the-top.svg)
 
@@ -124,6 +123,36 @@ What it won't do as well:
 
 ## Trying it
 
+The page is online, and needs nothing installed: <https://ariamokr.gitlab.io/sharesenses/>. To begin with, have both
+devices on the same Wi-Fi.
+
+1. **On the tablet**, open it in Chrome, choose **This is the camera**, then **Start camera**. It shows a code.
+2. **On the Quest**, open the same address in its browser, enter the code, and choose **This is the
+   headset**. The browser remembers the code for next time.
+3. **On the tablet**, tap **Allow**. It is asked once for each headset.
+4. **On the Quest**, choose **Enter VR**, or **Show it in my room**.
+
+Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
+
+A Quest 3 and a Tab S7 have run it from there, and it worked (2026-12-29). They can be in different places, too, as far
+as [their networks let them](#limits).
+
+### How it gets online
+
+With every push to `main`, GitLab runs `.gitlab-ci.yml`, which installs, tests, and publishes `public/` on GitLab
+Pages. (GitHub would publish the page of a private repository only on a paid plan.) Two settings there matter:
+
+- **Who may open it**, in the project's **Settings → General → Visibility, project features, permissions**, under
+  **Pages**. At first that's only the project's members, who have to sign in on each device. Here it's **Everyone**, so
+  anyone with the address. The repository stays private either way, and a camera still takes the code and an **Allow**.
+- **Its address**, under **Deploy → Pages**: it has the project's name with **Use unique domain** turned off. Else
+  GitLab makes one up from the name the project began with. What a browser allows holds for all of
+  `ariamokr.gitlab.io`.
+
+### From this computer
+
+To try changes before they are pushed:
+
 ```bash
 npm install
 npm start        # http://127.0.0.1:8097/
@@ -140,16 +169,8 @@ adb -s <tablet> reverse tcp:8097 tcp:8097
 adb -s <headset> reverse tcp:8097 tcp:8097
 ```
 
-Then, with both devices on Wi-Fi (only the page comes through adb):
-
-1. **On the tablet**, open `http://localhost:8097` in Chrome, choose **This is the camera**, then
-   **Start camera**. It shows a code.
-2. **On the Quest**, open the same address in its browser, enter the code, and choose **This is the
-   headset**. The browser remembers the code for next time.
-3. **On the tablet**, tap **Allow**. It is asked once for each headset.
-4. **On the Quest**, choose **Enter VR**, or **Show it in my room**.
-
-Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
+Then open `http://localhost:8097` on both, and go on as above, with both on Wi-Fi: only the page comes through adb.
+A browser keeps its permissions, and whom it allowed, by address, so each device asks once more there.
 
 ### At home, over https
 
@@ -180,22 +201,6 @@ computer's address the same (a reservation in the router) saves telling devices 
 
 An iPad has run it, and it worked (2026-12-27). A Quest 3's own cameras work this way, too, though it was only
 told to go past the warning (2026-12-29).
-
-### Anywhere, on GitLab Pages
-
-The page is at <https://ariamokr.gitlab.io/sharesenses/>. With every push to `main`, GitLab runs `.gitlab-ci.yml`,
-which installs, tests, and publishes `public/` there. The devices need neither this computer nor its certificate
-then, and can be in different places, as far as [their networks let them](#limits).
-
-- **Who may open it** is set on GitLab, in the project's **Settings → General → Visibility, project features,
-  permissions**, under **Pages**. At first that's only the project's members, who have to sign in on each device.
-  Here it's **Everyone**, so anyone with the address. The repository stays private either way, and a camera still
-  takes the code and an **Allow**.
-- **Its address** has the project's name with **Use unique domain** turned off, under **Deploy → Pages**. Else GitLab
-  makes one up from the name the project began with. What a browser allows holds for all of `ariamokr.gitlab.io`.
-- A browser keeps its permissions, and whom it allowed, by address. So each device asks once more there.
-
-GitHub would publish the page of a private repository only on a paid plan.
 
 ## In the headset
 
