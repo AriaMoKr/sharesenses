@@ -12,6 +12,39 @@ devices.
 
 First tried on a Galaxy Tab S7 and a Quest 3 on 2026-12-27: see [What we've found](#what-weve-found).
 
+## Ways to use it
+
+Green is the other place, grey is yours, and orange marks the tablet and the Quest. The waves are sound.
+
+**A window into another room.** The tablet stands at eye height in front of someone, and they sit across from
+you, life-size. With **Talk back** on, you can talk both ways.
+
+![Someone sits at a table and talks to the tablet. You sit at your own table with the Quest on, see them across from you, and answer.](docs/window.svg)
+
+**Carried along.** Someone walks about with the tablet, and its picture hangs where the tablet points
+([how](#following-you-and-the-camera)). So you turn as they turn, here from the house on your left to the tree on
+your right.
+
+![Someone turns the tablet from a house to a tree. In your room, its picture swings from your left to your right.](docs/carried.svg)
+
+**Leaning in.** [In 3D](#in-3d), things stand before you at their real size, and you can get closer to them.
+
+![The tablet stands before a plant and a cup on a table. You see them in front of you, and lean forward in your chair to look at the plant from close up.](docs/lean-in.svg)
+
+**Helping from afar.** [Pinned to your table](#pinned-to-a-spot), a scene in 3D is a small model that you can walk
+round. You hear the work, and they hear your tips from the tablet beside them.
+
+![Someone hammers at a workbench. A small model of that stands on your own table, and you tell them what to do.](docs/helping.svg)
+
+**Hearing the place.** The sound comes along with the picture, the same in both ears.
+
+![Someone points the tablet at a tree where a bird sings. Its picture hangs to your right, and you hear the bird in both ears alike.](docs/sound.svg)
+
+**Not built yet:** the sound could come from where the picture hangs, so that you'd turn towards a voice as you do
+in a room.
+
+![Now, both ears hear the bird alike. If it came from the picture to your right, the right ear would hear it more than the left.](docs/sound-from-the-picture.svg)
+
 ## Trying it
 
 ```bash

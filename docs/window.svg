@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="290" viewBox="0 0 680 290" role="img" aria-labelledby="title about">
+<title id="title">Talking through the window</title>
+<desc id="about">On the left, someone at a table talks to the tablet, and your voice comes out of it. On the right, you sit at your own table with the Quest on: you see them across from you, hear their voice in the headset, and answer. Green is their voice, grey is yours.</desc>
+<style>
+text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.ts { font-weight: 400; font-size: 12px; fill: #59636e; }
+.arr { stroke: #818b98; }
+.leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
+.card { fill: #fff; stroke: #d1d9e0; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #f0f6fc; }
+  .ts { fill: #9198a1; }
+  .arr, .leader { stroke: #9198a1; }
+  .card { fill: #0d1117; stroke: #3d444d; }
+}
+@keyframes wave { 0%, 100% { opacity: .35; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .w path { animation: wave 1.6s infinite; }
+  .w path:nth-child(2), .i path:nth-child(2) { animation-delay: .25s; }
+  .w path:nth-child(3), .i path { animation-delay: .5s; }
+  .i path:nth-child(3) { animation-delay: 0s; }
+}
+</style>
+<rect class="card" x=".5" y=".5" width="679" height="289" rx="8"/>
+<text x="40" y="44">There: the tablet listens and speaks</text>
+<text x="366" y="44">Here: you talk across the table</text>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<polygon points="79,113 252,50 252,186" fill="#1D9E75" fill-opacity="0.13" stroke="none"/>
+<path d="M40 250H254" stroke-width="1.5" opacity="0.5"/>
+<path d="M52 166H172M62 168V247M162 168V247M76 128V163M64 163H88M188 205H226L232 142M191 207V247M225 207V247" stroke-width="4" opacity="0.45"/>
+<circle cx="194" cy="109" r="13" fill="#1D9E75" stroke="none"/>
+<path d="M203 184L199 147" stroke-width="25"/><path d="M202 193H162" stroke-width="14"/><path d="M162 194L165 241" stroke-width="11"/><path d="M165 245H154" stroke-width="8"/><path d="M196 145L183 160L156 159" stroke-width="8"/></g>
+<rect x="73" y="98" width="6" height="30" rx="2" fill="#D85A30"/>
+<g class="w" stroke="#1D9E75" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M173 107a10 10 0 0 0 0 12"/><path d="M167 103a17 17 0 0 0 0 20"/><path d="M161 99a24 24 0 0 0 0 28"/></g>
+<g class="w" stroke="#878787" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M88 107a10 10 0 0 1 0 12"/><path d="M94 103a17 17 0 0 1 0 20"/><path d="M100 99a24 24 0 0 1 0 28"/></g>
+<text class="ts" x="308" y="78" text-anchor="middle">picture</text><path class="arr" d="M272 92H343M337.6 88.4L343 92L337.6 95.6" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="ts" x="308" y="122" text-anchor="middle">their voice</text><path d="M272 134v4M277 131.5v9M282 129v14M287 132.5v7M292 127.5v17M297 131v10M302 133.5v5M307 129.5v13M312 132v8M317 128.5v15M322 133.5v5" stroke="#1D9E75" stroke-width="2.5" stroke-linecap="round" fill="none"/><path d="M328 136H344M338.6 132.4L344 136L338.6 139.6" stroke="#1D9E75" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="ts" x="308" y="166" text-anchor="middle">your voice</text><path d="M293 178v4M298 175.5v9M303 173v14M308 176.5v7M313 171.5v17M318 175v10M323 177.5v5M328 173.5v13M333 176v8M338 172.5v15M343 177.5v5" stroke="#878787" stroke-width="2.5" stroke-linecap="round" fill="none"/><path d="M287 180H271M276.4 183.6L271 180L276.4 176.4" stroke="#878787" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#878787" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M360 250H640" stroke-width="1.5" opacity="0.5"/>
+<path d="M432 166H540M442 168V247M530 168V247M411 205H373L367 142M408 207V247M374 207V247" stroke-width="4" opacity="0.45"/>
+<circle cx="405" cy="109" r="13" fill="#878787" stroke="none"/>
+<path d="M396 184L400 147" stroke-width="25"/><path d="M397 193H437" stroke-width="14"/><path d="M437 194L434 241" stroke-width="11"/><path d="M434 245H445" stroke-width="8"/><path d="M403 145L416 160L445 159" stroke-width="8"/></g>
+<g><path d="M393 106L416 109" stroke="#D85A30" stroke-width="4" fill="none"/><rect x="412" y="101" width="12" height="16" rx="4" fill="#D85A30"/></g>
+<g class="w i" stroke="#1D9E75" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M385 103a10 10 0 0 0 0 12"/><path d="M379 99a17 17 0 0 0 0 20"/><path d="M373 95a24 24 0 0 0 0 28"/></g>
+<g class="w" stroke="#878787" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M432 112a10 10 0 0 1 0 12"/><path d="M438 108a17 17 0 0 1 0 20"/><path d="M444 104a24 24 0 0 1 0 28"/></g>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<polygon points="516,76 628,60 628,232 516,216" fill="#1D9E75" fill-opacity="0.13" stroke-width="1.5" stroke-dasharray="5 5"/>
+<path d="M560 205H598L604 142" stroke-width="4" opacity="0.35"/>
+<g opacity="0.6"><circle cx="566" cy="109" r="13" fill="#1D9E75" stroke="none"/>
+<path d="M575 184L571 147" stroke-width="25"/><path d="M574 193H534" stroke-width="14"/><path d="M534 194L535 207" stroke-width="11"/><path d="M568 145L555 160L528 159" stroke-width="8"/></g></g>
+</svg>

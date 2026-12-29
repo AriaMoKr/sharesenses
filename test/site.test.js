@@ -45,6 +45,17 @@ test('every element the scripts look up is on the page', () => {
   for (const [, id] of html.matchAll(/\sfor="([^"]+)"/g)) assert.ok(ids.has(id), `a label is for #${id}`);
 });
 
+test('the README’s sketches are there, and stand on their own', () => {
+  const shown = [...readFileSync('README.md', 'utf8').matchAll(/!\[[^\]]+\]\(([^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(shown.length > 0);
+  for (const file of shown) {
+    const svg = readFileSync(file, 'utf8');
+    // GitHub and GitLab show it as an image: it's none without its namespace, and nothing it asks for is loaded.
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" /, file);
+    assert.doesNotMatch(svg, /<script|href=|url\(|@import/, file);
+  }
+});
+
 test('addresses are relative', () => {
   for (const [, url] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) assert.ok(!/^(\/|https?:)/.test(url), url);
   for (const to of Object.values(map)) assert.ok(to.startsWith('./'), to);

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="290" viewBox="0 0 680 290" role="img" aria-labelledby="title about">
+<title id="title">Lean into the scene, in 3D</title>
+<desc id="about">On the left, the tablet stands before a table with a plant and a cup, and sends them in 3D. On the right, the table, the plant and the cup stand in front of you at their real size, and you lean forward from your chair to look at the plant from close up.</desc>
+<style>
+text { font: 500 14px system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+.ts { font-weight: 400; font-size: 12px; fill: #59636e; }
+.arr { stroke: #818b98; }
+.leader { stroke: #818b98; stroke-width: .75; stroke-dasharray: 3 3; }
+.card { fill: #fff; stroke: #d1d9e0; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #f0f6fc; }
+  .ts { fill: #9198a1; }
+  .arr, .leader { stroke: #9198a1; }
+  .card { fill: #0d1117; stroke: #3d444d; }
+}
+</style>
+<rect class="card" x=".5" y=".5" width="679" height="289" rx="8"/>
+<text x="40" y="44">There: the tablet sends 3D</text>
+<text x="370" y="44">Here: lean in for a closer look</text>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<polygon points="93,113 310,53 310,187" fill="#1D9E75" fill-opacity="0.13" stroke="none"/>
+<path d="M40 250H310" stroke-width="1.5" opacity="0.5"/>
+<path d="M142 166H300M152 168V247M290 168V247M90 128V190M90 190L74 247M90 190L106 247" stroke-width="4" opacity="0.45"/>
+<path d="M188 146H212L208 160H192Z" fill="#1D9E75" stroke-width="4"/>
+<path d="M200 142V108M200 140Q184 134 180 116M200 140Q216 134 220 116" stroke-width="4"/><circle cx="200" cy="103" r="9" fill="#1D9E75" stroke="none"/><circle cx="179" cy="112" r="7" fill="#1D9E75" stroke="none"/><circle cx="221" cy="112" r="7" fill="#1D9E75" stroke="none"/>
+<path d="M250 148H270V158Q270 161 267 161H253Q250 161 250 158Z" fill="#1D9E75" stroke-width="3"/><path d="M271 150Q279 150 277 156Q275 159 271 158" stroke-width="3"/>
+</g>
+<rect x="87" y="98" width="6" height="30" rx="2" fill="#D85A30"/>
+<path class="arr" d="M320 150H350M344.6 146.4L350 150L344.6 153.6" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#1D9E75" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<polygon points="411,113 628,53 628,187" fill="#1D9E75" fill-opacity="0.1" stroke="none"/>
+<g opacity="0.65"><path d="M460 166H618M470 168V247M608 168V247" stroke-width="4" opacity="0.6"/>
+<path d="M506 146H530L526 160H510Z" fill="#1D9E75" stroke-width="4"/>
+<path d="M518 142V108M518 140Q502 134 498 116M518 140Q534 134 538 116" stroke-width="4"/><circle cx="518" cy="103" r="9" fill="#1D9E75" stroke="none"/><circle cx="497" cy="112" r="7" fill="#1D9E75" stroke="none"/><circle cx="539" cy="112" r="7" fill="#1D9E75" stroke="none"/>
+<path d="M568 148H588V158Q588 161 585 161H571Q568 161 568 158Z" fill="#1D9E75" stroke-width="3"/><path d="M589 150Q597 150 595 156Q593 159 589 158" stroke-width="3"/></g>
+</g>
+<g stroke="#878787" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M360 250H640" stroke-width="1.5" opacity="0.5"/>
+<path d="M407 205H369L363 142M404 207V247M370 207V247" stroke-width="4" opacity="0.45"/>
+<g opacity="0.3"><circle cx="401" cy="109" r="13" fill="#878787" stroke="none"/><path d="M394 160L396 147" stroke-width="25"/></g>
+<circle cx="439" cy="119" r="13" fill="#878787" stroke="none"/>
+<path d="M393 184L416 154" stroke-width="25"/><path d="M393 193H433" stroke-width="14"/><path d="M433 194L430 241" stroke-width="11"/><path d="M430 245H441" stroke-width="8"/><path d="M418 152L428 176L442 190" stroke-width="8"/>
+</g>
+<g transform="rotate(12 439 119)"><path d="M427 116L450 118" stroke="#D85A30" stroke-width="4" fill="none"/><rect x="446" y="110" width="12" height="16" rx="4" fill="#D85A30"/></g>
+<path class="arr" d="M402 88Q422 78 438 96M437.1 89.6L438 96L431.7 94.4" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

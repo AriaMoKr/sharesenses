@@ -64,6 +64,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   bytes for each reading of the motion sensor: the camera's time and a quaternion. On the `depth` channel, one
   message for each picture in 3D: `depth.js`'s `Taken`.
 - `tools/made-up-ar.js`: Chrome's AR for the e2e, in a room that is known exactly.
+- `docs/`: the README's sketches. GitHub and GitLab show them as images, so each has its own card, its own colours for
+  light and dark, and drawn arrowheads, and loads nothing (tested).
 
 ## Worth knowing
 
