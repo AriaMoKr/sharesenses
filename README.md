@@ -55,6 +55,38 @@ in a room.
 
 ![Now, both ears hear the bird alike. If it came from the picture to your right, the right ear would hear it more than the left.](docs/sound-from-the-picture.svg)
 
+## More ideas
+
+Nobody has tried these yet. They are for people who can't easily get about, or just for fun, and mostly for both.
+Outdoors, keep the sun off the headset's lenses: it can damage the screens behind them.
+
+**Chess from bed.** A friend moves the pieces on a real board, and the tablet looks at it. [Pinned](#pinned-to-a-spot)
+to your bed table, the board stands there as a small model, and you say your moves.
+
+![A friend sits at a chessboard, and the tablet looks at it from across the table. You lie in a hospital bed with the Quest on. The board stands on your bed table as a small model, and you say "Knight to f3".](docs/chess.svg)
+
+**Planting together.** You say where it goes, and a friend kneels and plants it. They wear the headset with their
+garden in view (**Show it in my room**), and your tablet shows
+[what the headset sees](#what-the-headset-sees-on-the-tablet).
+
+![You sit in a wheelchair with a tablet, see on it a friend's flower bed as they do, and say where the next plant goes. The friend kneels there with a Quest on, and plants it.](docs/planting.svg)
+
+**Riding the model train.** A phone stands on a wagon and sends its camera, and you travel through the village as if
+you were as small as its people.
+
+![A phone stands on the first wagon of a model train, which goes past a little house towards a tunnel. You sit in a wheelchair with the Quest on and wave, and the village and the tunnel are as large as if you stood on the rails.](docs/model-train.svg)
+
+**The view from the top.** A friend climbs the lighthouse with the tablet, and you see the sea from up there while you
+wait below. Away from home, that needs [the page online](#anywhere-on-gitlab-pages), and a network that
+[lets the devices reach each other](#limits).
+
+![A friend stands at the top of a lighthouse with the tablet, above many steps. You wait below in your wheelchair with the Quest on, and see the sea with a sailing boat as they do.](docs/view-from-the-top.svg)
+
+**A seat beside your friends.** At a concert, the tablet has the free seat between them, and you see and hear the
+singer with them. That needs the same.
+
+![Someone sings on a stage. Two friends sit before it, and on the seat between them stands the tablet. You lie in a hospital bed with the Quest on, and see and hear the singer.](docs/seat.svg)
+
 ## Planned: two phones
 
 With one camera, both eyes see the same flat picture, or a scene whose depth the tablet has worked out. Two phones
