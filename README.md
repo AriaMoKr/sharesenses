@@ -55,72 +55,6 @@ in a room.
 
 ![Now, both ears hear the bird alike. If it came from the picture to your right, the right ear would hear it more than the left.](docs/sound-from-the-picture.svg)
 
-## More ideas
-
-Nobody has tried these yet. They are for people who can't easily get about, or just for fun, and mostly for both.
-Outdoors, keep the sun off the headset's lenses: it can damage the screens behind them.
-
-**Chess from bed.** A friend moves the pieces on a real board, and the tablet looks at it. [Pinned](#pinned-to-a-spot)
-to your bed table, the board stands there as a small model, and you say your moves.
-
-![A friend sits at a chessboard, and the tablet looks at it from across the table. You lie in a hospital bed with the Quest on. The board stands on your bed table as a small model, and you say "Knight to f3".](docs/chess.svg)
-
-**Planting together.** You say where it goes, and a friend kneels and plants it. They wear the headset with their
-garden in view (**Show it in my room**), and your tablet shows
-[what the headset sees](#what-the-headset-sees-on-the-tablet).
-
-![You sit in a wheelchair with a tablet, see on it a friend's flower bed as they do, and say where the next plant goes. The friend kneels there with a Quest on, and plants it.](docs/planting.svg)
-
-**Riding the model train.** A phone stands on a wagon and sends its camera, and you travel through the village as if
-you were as small as its people.
-
-![A phone stands on the first wagon of a model train, which goes past a little house towards a tunnel. You sit in a wheelchair with the Quest on and wave, and the village and the tunnel are as large as if you stood on the rails.](docs/model-train.svg)
-
-**The view from the top.** A friend climbs the lighthouse with the tablet, and you see the sea from up there while you
-wait below. Away from home, that needs a network that [lets the devices reach each other](#limits).
-
-![A friend stands at the top of a lighthouse with the tablet, above many steps. You wait below in your wheelchair with the Quest on, and see the sea with a sailing boat as they do.](docs/view-from-the-top.svg)
-
-**A seat beside your friends.** At a concert, the tablet has the free seat between them, and you see and hear the
-singer with them. That needs the same.
-
-![Someone sings on a stage. Two friends sit before it, and on the seat between them stands the tablet. You lie in a hospital bed with the Quest on, and see and hear the singer.](docs/seat.svg)
-
-## Planned: two phones
-
-With one camera, both eyes see the same flat picture, or a scene whose depth the tablet has worked out. Two phones
-of the same model, side by side, would give each eye a picture of its own. That is real depth, with no edges to work
-out. **None of this is built yet.** It takes the phones, a plate to hold them, and a way to put their pictures side by
-side in one: such a picture the page can show by now, each half to its eye, as from [another headset](#two-headsets).
-
-**The mount.** Both stand upright on one rigid plate that stops below their cameras. A Galaxy S24 is 70.6 mm wide, so
-the lenses are some 73 mm apart. Eyes are about 63 mm apart, so things would look some 14% smaller than they are.
-
-![Two phones side by side on one plate, seen from the front, with their lenses 73 mm apart, next to a face with its eyes 63 mm apart, at the same height.](docs/two-phones-mount.svg)
-
-**Why two.** Each phone sees the scene from its own place, so what is near shifts against what is behind it. Shown one
-picture each, your eyes see that as depth, as they always do.
-
-![From above, two phones look at a cup and at a plant behind it. In the left picture the cup is right of the plant, in the right one left of it, and each picture goes to one eye.](docs/two-phones-eyes.svg)
-
-**Across the table.** The other person sits at their real distance, as if behind an open window. You talk both ways,
-as with the tablet.
-
-![Two phones stand on a table before someone who talks. You sit at your own table with the Quest on, and beyond a window frame the other table goes on, with them behind it.](docs/two-phones-window.svg)
-
-**Later: turning with your head.** A motor under the plate turns the phones the way you look. The picture stays where
-it is until they have caught up, so that looking about stays smooth.
-
-![You turn your head from a door on your left to a plant on your right, and a motor turns the two phones the same way.](docs/two-phones-head.svg)
-
-What it won't do as well:
-
-- The phones don't take their pictures at the same moment. At 30 a second they can be up to 17 ms apart, so what moves
-  quickly looks too near or too far.
-- You can't lean in to get closer to things, as you can in the tablet's 3D.
-- Upright, an ultrawide of 13 mm sees 74° across and 106° up and down, so less to the sides than
-  the tablet's flat picture.
-
 ## Trying it
 
 The page is online, and needs nothing installed: <https://ariamokr.gitlab.io/sharesenses/>. To begin with, have both
@@ -130,7 +64,8 @@ devices on the same Wi-Fi.
 2. **On the Quest**, open the same address in its browser, enter the code, and choose **This is the
    headset**. The browser remembers the code for next time.
 3. **On the tablet**, tap **Allow**. It is asked once for each headset.
-4. **On the Quest**, choose **Enter VR**, or **Show it in my room**.
+4. **On the Quest**, choose **Enter VR**, or **Show it in my room**. [In the headset](#in-the-headset) tells what the
+   buttons do.
 
 Keep the two in different rooms, or turn the sound off: side by side, you hear yourself late.
 
@@ -201,6 +136,72 @@ computer's address the same (a reservation in the router) saves telling devices 
 
 An iPad has run it, and it worked (2026-12-27). A Quest 3's own cameras work this way, too, though it was only
 told to go past the warning (2026-12-29).
+
+## More ideas
+
+Nobody has tried these yet. They are for people who can't easily get about, or just for fun, and mostly for both.
+Outdoors, keep the sun off the headset's lenses: it can damage the screens behind them.
+
+**Chess from bed.** A friend moves the pieces on a real board, and the tablet looks at it. [Pinned](#pinned-to-a-spot)
+to your bed table, the board stands there as a small model, and you say your moves.
+
+![A friend sits at a chessboard, and the tablet looks at it from across the table. You lie in a hospital bed with the Quest on. The board stands on your bed table as a small model, and you say "Knight to f3".](docs/chess.svg)
+
+**Planting together.** You say where it goes, and a friend kneels and plants it. They wear the headset with their
+garden in view (**Show it in my room**), and your tablet shows
+[what the headset sees](#what-the-headset-sees-on-the-tablet).
+
+![You sit in a wheelchair with a tablet, see on it a friend's flower bed as they do, and say where the next plant goes. The friend kneels there with a Quest on, and plants it.](docs/planting.svg)
+
+**Riding the model train.** A phone stands on a wagon and sends its camera, and you travel through the village as if
+you were as small as its people.
+
+![A phone stands on the first wagon of a model train, which goes past a little house towards a tunnel. You sit in a wheelchair with the Quest on and wave, and the village and the tunnel are as large as if you stood on the rails.](docs/model-train.svg)
+
+**The view from the top.** A friend climbs the lighthouse with the tablet, and you see the sea from up there while you
+wait below. Away from home, that needs a network that [lets the devices reach each other](#limits).
+
+![A friend stands at the top of a lighthouse with the tablet, above many steps. You wait below in your wheelchair with the Quest on, and see the sea with a sailing boat as they do.](docs/view-from-the-top.svg)
+
+**A seat beside your friends.** At a concert, the tablet has the free seat between them, and you see and hear the
+singer with them. That needs the same.
+
+![Someone sings on a stage. Two friends sit before it, and on the seat between them stands the tablet. You lie in a hospital bed with the Quest on, and see and hear the singer.](docs/seat.svg)
+
+## Planned: two phones
+
+With one camera, both eyes see the same flat picture, or a scene whose depth the tablet has worked out. Two phones
+of the same model, side by side, would give each eye a picture of its own. That is real depth, with no edges to work
+out. **None of this is built yet.** It takes the phones, a plate to hold them, and a way to put their pictures side by
+side in one: such a picture the page can show by now, each half to its eye, as from [another headset](#two-headsets).
+
+**The mount.** Both stand upright on one rigid plate that stops below their cameras. A Galaxy S24 is 70.6 mm wide, so
+the lenses are some 73 mm apart. Eyes are about 63 mm apart, so things would look some 14% smaller than they are.
+
+![Two phones side by side on one plate, seen from the front, with their lenses 73 mm apart, next to a face with its eyes 63 mm apart, at the same height.](docs/two-phones-mount.svg)
+
+**Why two.** Each phone sees the scene from its own place, so what is near shifts against what is behind it. Shown one
+picture each, your eyes see that as depth, as they always do.
+
+![From above, two phones look at a cup and at a plant behind it. In the left picture the cup is right of the plant, in the right one left of it, and each picture goes to one eye.](docs/two-phones-eyes.svg)
+
+**Across the table.** The other person sits at their real distance, as if behind an open window. You talk both ways,
+as with the tablet.
+
+![Two phones stand on a table before someone who talks. You sit at your own table with the Quest on, and beyond a window frame the other table goes on, with them behind it.](docs/two-phones-window.svg)
+
+**Later: turning with your head.** A motor under the plate turns the phones the way you look. The picture stays where
+it is until they have caught up, so that looking about stays smooth.
+
+![You turn your head from a door on your left to a plant on your right, and a motor turns the two phones the same way.](docs/two-phones-head.svg)
+
+What it won't do as well:
+
+- The phones don't take their pictures at the same moment. At 30 a second they can be up to 17 ms apart, so what moves
+  quickly looks too near or too far.
+- You can't lean in to get closer to things, as you can in the tablet's 3D.
+- Upright, an ultrawide of 13 mm sees 74° across and 106° up and down, so less to the sides than
+  the tablet's flat picture.
 
 ## In the headset
 
