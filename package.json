@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "A telepresence test page: a tablet or phone sends its camera and sound, and a Quest 3 shows them on a screen fixed in space, peer to peer over WebRTC.",
   "keywords": ["webxr", "threejs", "webrtc", "telepresence", "meta-quest"],
+  "homepage": "https://ariamokr.github.io/sharesenses/",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -15,7 +16,8 @@
     "https": "node tools/serve-https.mjs",
     "partner": "node tools/partner.mjs",
     "test": "node --test \"test/*.test.js\"",
-    "e2e": "node tools/e2e.mjs"
+    "e2e": "node tools/e2e.mjs",
+    "preview": "node tools/preview.mjs"
   },
   "dependencies": {
     "common": "github:AriaMoKr/common#v0.8.4",

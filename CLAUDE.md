@@ -86,7 +86,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   on GitHub Pages and on GitLab Pages: a push to either puts the page online there. The repository is public on GitHub and
   private on GitLab.
 - `docs/`: the README's sketches. GitHub and GitLab show them as images, so each has its own card, its own colours for
-  light and dark, and drawn arrowheads, and loads nothing (tested).
+  light and dark, and drawn arrowheads, and loads nothing (tested). `social.svg` is no such sketch: `tools/preview.mjs`
+  makes `public/social.jpg` of it, for link previews and for the repository's social preview, which is uploaded by hand.
 
 ## Worth knowing
 

@@ -565,6 +565,7 @@ told to go past the warning (2026-12-29).
 npm test         # the logic, in Node
 npm run e2e      # both devices in headless Chrome, about a minute; --shots <folder> keeps pictures
 npm run e2e -- pin    # one of its parts: devices, vr, pin, swing, deep, tablet, pair, ways, point, back or echo
+npm run preview  # public/social.jpg, from docs/social.svg: what a link to the page shows
 ```
 
 `CLAUDE.md` describes the files.
