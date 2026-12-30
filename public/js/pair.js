@@ -8,7 +8,7 @@ import { height, lookingOut, times, undo } from './turns.js';
 
 /**
  * What a Quest 3's front cameras see. Across: 1180 of its sensor's 1728 points ahead (read with Camera2),
- * so 72° at 1280 × 960, which was seen to hold. How far they look down is not confirmed: about.
+ * so 72° at 1280 × 960, which was seen to hold. How far they look down wasn't read: about, as marks were right on things.
  */
 export const LENS = 1180 / 864; // how far ahead, for half the width
 export const LOOKS_DOWN = (11 * Math.PI) / 180;

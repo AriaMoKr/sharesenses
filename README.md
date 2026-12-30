@@ -293,7 +293,8 @@ out. Both ways run at once, with the sound.
   picture.
 
 It has not been tried with two real headsets yet. With only one, a computer can stand in for the other, and with that
-it works (a Quest 3, 2026-12-29). It sends back what it gets, so you see your own room, after the way there and back.
+it works, pointing too (a Quest 3, 2026-12-29). It sends back what it gets, so you see your own room, after the way there
+and back.
 On the headset, choose **Two headsets** for this too. [On the computer](#running-it-yourself), run:
 
 ```bash
@@ -438,15 +439,30 @@ On one Quest 3 (browser 158), with a page made for the test (2026-12-29):
   had depth.
 - **With a PC standing in for the second headset**, over home Wi-Fi, the whole way works. The PC got 30 pictures a second
   of 2560 × 960, at 11 Mbit/s as H265, as a rule 64 ms after the Quest had put them together (55 to 101 ms).
-- Not known yet: how it is between two headsets, and how far down their cameras look. The page takes that to be 11°, and
-  that they sit 6 cm before the eyes, unless the browser says so (`lensRotation` and `lensTranslation`, which Meta has
+- **Pointing**, with the PC standing in: the marks were right on what was pointed at, some 2.3 m away, by the look of it.
+  With the trigger held for 3 s, the distance stayed within 1 cm.
+- So the page can't be far off with how it takes the cameras to sit, as one degree would have been 4 cm there: 11° down
+  and 6 cm before the eyes, unless the browser says so (`lensRotation` and `lensTranslation`, which Meta has
   [proposed](https://github.com/w3c/mediacapture-extensions/pull/167)). Below **What you send** it tells which it is. If
-  marks are all too high or too low by the same angle, this is why.
+  marks are all too high or too low by the same angle on another headset, this is why.
+- **The switches**, with the PC standing in: with **Their picture** off, 0.03 Mbit/s went to the headset instead of 9. With
+  **My cameras** off, 0.03 came from it instead of 12. Turned on again without leaving the room, they sent a picture 0.2 s
+  after they were on. But it took two minutes until that had its 12 Mbit/s again, as Chrome had begun anew at 4. It now
+  goes on at the rate it had come to, which has been tried with made-up cameras only.
+- Not known yet: how it is between two headsets.
 
 In Chrome 156 to 158 on one PC (2026-12-27 to 29):
 
 - **Starting:** left to itself, Chrome sent the picture at 480 × 270 for more than 11 s. It now starts
-  at 1920 × 1080 (`public/js/sdp.js`).
+  at 1920 × 1080 (`public/js/sdp.js`). Only the first picture is told where to start. Told again for a later one, Chrome
+  forgot what the connection had come to carry, and fell from 6.1 to 4 Mbit/s.
+- **Starting at the same moment**, as two do that have let each other in before, one with a voice and the other with a
+  picture: in about one of seven tries they lost each other, and again as they met anew. The one that gives way couldn't
+  take the other's numbers for what goes into the packets' headers. With a place for a sound always first, those are the
+  same, and it went well 15 times of 15.
+- **Stopping and starting again:** with a relay 20 or 30 ms away, a page that left its room and was back within 2 s often
+  wasn't found by the other one for 50 s and longer, which still waited for a connection made as it left. Such a page now
+  says nothing more at the relays until it's back. Then it was found again within 0.7 s, 72 times of 72.
 - **After the network dips** (a busy scene, held to 0.3 Mbit/s for 5 s): Chrome's own way, a smaller
   picture, had not grown back 9 s later. Keeping the size, it was back in 2 s.
 - **Turning with the camera:** a made-up camera swung 30° to each side past a fixed mark, as fast as 47° a second.

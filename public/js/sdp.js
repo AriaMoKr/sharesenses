@@ -7,10 +7,19 @@
  * browsers pass over it). It still slows down when the network can't carry that.
  * @param {string} sdp
  * @param {number} kbps
+ * @param {(mid: string) => boolean} [which]  only for the parts of it (each a track's, by its `mid`) that this says yes to
  * @returns {string}
  */
-export function startAt(sdp, kbps) {
-  const lines = sdp.split(/\r?\n/);
+export function startAt(sdp, kbps, which = () => true) {
+  return sdp
+    .split(/\r?\n(?=m=)/)
+    .map((part) => (which(/^a=mid:(\S+)/m.exec(part)?.[1] ?? '') ? named(part, kbps) : part.replace(/\r?\n/g, '\r\n')))
+    .join('\r\n');
+}
+
+/** @param {string} part @param {number} kbps */
+function named(part, kbps) {
+  const lines = part.split(/\r?\n/);
   const isVideo = /^a=rtpmap:(\d+) (?:VP8|VP9|AV1|H264|H265)\//i;
   const formats = new Set();
   for (const line of lines) {

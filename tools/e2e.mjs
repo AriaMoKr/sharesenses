@@ -52,6 +52,15 @@ const TABLET = `window.lens = 2;
 const MADE_UP_AR = readFileSync('tools/made-up-ar.js', 'utf8');
 /** And a headset whose browser has its cameras too. */
 const MADE_UP_QUEST = readFileSync('tools/made-up-quest.js', 'utf8');
+/** And a browser that agrees on a codec and then won't use it, as Chrome does now and then with H265: the first it's asked for. */
+const REFUSES = `(() => {
+  const set = RTCRtpSender.prototype.setParameters;
+  let refused;
+  RTCRtpSender.prototype.setParameters = function (it) {
+    const wanted = it.encodings?.[0]?.codec?.mimeType;
+    return wanted && wanted === (refused ??= wanted) ? Promise.reject(new DOMException('not in ' + wanted, 'InvalidModificationError')) : set.call(this, it);
+  };
+})();`;
 /** And one that sends back what it gets, as partner.mjs does. */
 const ECHO = readFileSync('tools/echo.js', 'utf8');
 
@@ -453,7 +462,7 @@ const parts = {
   async ways({ check, device }) {
     const CODE = 'each-way1';
     const o = { size: { width: 900, height: 700 }, before: `${HEADSET};if (window.xr) xr.stereoEnabled = true;${MADE_UP_QUEST}` };
-    const [ann, ben] = await Promise.all([device('Ann', o), device('Ben', { ...o, host: 'localhost' })]);
+    const [ann, ben] = await Promise.all([device('Ann', { ...o, before: `${o.before};${REFUSES}` }), device('Ben', { ...o, host: 'localhost' })]);
     const TICKS = ['their-picture', 'their-voice', 'my-picture', 'my-voice'];
     const ticked = (who) => who.$(`${JSON.stringify(TICKS)}.map((id) => (document.getElementById(id).checked ? 'on' : 'off')).join()`);
     const sees = 'telepTest.feed.ready && telepTest.screen.picture.visible';
@@ -552,7 +561,8 @@ const parts = {
     await press('picture');
     await sleep(400);
     const none = await sending(ann);
-    check('both off, next to nothing comes', noPicture(none) && none.sound === 0 && none.all < 0.02, none);
+    // Her browser still tells his what it gets of his picture and voice, 0.01 to 0.02 as it happens. A voice alone would take 0.036.
+    check('both off, next to nothing comes', noPicture(none) && none.sound === 0 && none.all < 0.03, none);
     await press('sound');
     check('on again, he hears her', await ben.until('!telepTest.speaker.muted', 1000) && (await hears(ben)));
     console.log(`          Ann sends Ben, in all: ${inWords(all)}`);
@@ -590,6 +600,31 @@ const parts = {
     check('his voice alone is started from there', (await ben.until('telepTest.mine.microphone', 3000)) && (await ben.$('madeUpQuest.asked === 0')) && (await ticked(ben)) === 'on,on,off,on' && (await hears(ann)), await ticked(ben));
     await press('mine');
     check('and then his cameras', (await ann.until(sees, 8000)) && (await label('mine')) === 'My cameras: on', await ann.text('viewer-status'));
+    // Off and on again, that's another picture for Chrome. Told anew at what rate to begin, it would forget what the connection carries.
+    await press('mine');
+    await ann.until('!telepTest.feed.ready', 3000);
+    await press('mine');
+    await ann.until(sees, 8000);
+    const began = await ben.$(`(() => { const { sdp } = telepTest.link.connection([...telepTest.viewers.keys()][0]).remoteDescription, mids = telepTest.link.connection([...telepTest.viewers.keys()][0]).getTransceivers().filter((t) => t.sender.track?.kind === 'video').map((t) => t.mid); return sdp.split(/(?=^m=)/m).filter((part) => part.startsWith('m=video')).map((part) => (mids.includes(/^a=mid:(\\S+)/m.exec(part)[1]) ? 'now ' : '') + (part.includes('x-google-start-bitrate') ? 'told' : 'not told')); })()`);
+    // Two that begin at the same moment, one with a voice and one with a picture: the one that gives way can take the other's.
+    const agreed = await ben.$(`(async () => {
+      const its = telepTest.link.connection([...telepTest.viewers.keys()][0]).constructor;
+      const [a, b] = [new its(), new its()];
+      a.createDataChannel('first');
+      const tell = async (from, to) => { await to.setRemoteDescription(from.localDescription); await to.setLocalDescription(); await from.setRemoteDescription(to.localDescription); };
+      await a.setLocalDescription();
+      await tell(a, b);
+      a.addTrack(new AudioContext().createMediaStreamDestination().stream.getTracks()[0]);
+      b.addTrack(document.createElement('canvas').captureStream(0).getTracks()[0]);
+      await Promise.all([a.setLocalDescription(), b.setLocalDescription()]);
+      await a.setLocalDescription({ type: 'rollback' });
+      try { await tell(b, a); await a.setLocalDescription(); await tell(a, b); } catch (err) { return String(err); }
+      const all = [a, b].map((one) => one.getTransceivers().filter((t) => t.sender.track).map((t) => t.sender.track.kind + ' ' + t.currentDirection).join()).join(' / ');
+      a.close(); b.close();
+      return all;
+    })()`);
+    check('two that begin at the same moment, a voice here and a picture there, still agree', /^audio send\w+ \/ video send\w+$/.test(agreed), agreed);
+    check('on again, they go on at the rate they had come to', began.includes('told') && began.includes('now not told') && !began.includes('now told'), began);
     await press('picture');
     check('in VR there is no room to see: it says how to', await ben.until(`telepTest.words.mesh.visible && !telepTest.screen.picture.visible && /leave, and then choose “Show my own room”/.test(telepTest.menu.panel.get('sizeSays').text)`, 1000), await ben.$(`telepTest.menu.panel.get('sizeSays').text`));
     await ben.shoot('31-off-in-vr');
@@ -787,6 +822,7 @@ const parts = {
     // What he points at in there is in his own room, and so is the mark: with one headset, someone can try that alone.
     await ben.$('Object.assign(madeUpQuest, { turns: null, furnished: true, sits: [0, -0.017, -0.063] }); xr.quaternion.set(0, 0, 0, 1)');
     await sleep(800);
+    check('he isn’t warned that nobody sees what he points at', await ben.$('[...telepTest.cameras.values()][0].room'));
     for (const [name, place] of [['post', [0.14, -0.1, -0.8]], ['ball', [-0.15, -0.36, -0.75]]]) {
       const { what, at } = await pointsAt(ben, wearer(ben), ben, place);
       const marked = await ben.until('telepTest.marks.count === 1', 4000);
@@ -1020,14 +1056,15 @@ const parts = {
     check('until VR is entered, which is a touch too', await viewer.until(`telepTest.renderer.xr.isPresenting && !telepTest.speaker.paused && telepTest.speaker.currentTime > 0`, 4000));
     await viewer.$(`telepTest.renderer.xr.getSession().end()`);
 
-    // Off means off.
-    await camera.click('#camera-toggle');
+    // Off means off, at the relay too. A page that left used to look for the others once more as they hung up. With a relay as far
+    // off as real ones are, it agreed on a connection just before it was gone. They waited for that one, and didn't see it come back.
+    for (const who of [camera, viewer]) await who.$(`(() => { window.said = 0; const { send } = WebSocket.prototype; WebSocket.prototype.send = function (data) { said += data.startsWith('["EVENT"'); setTimeout(() => send.call(this, data), 25); }; })()`);
+    await camera.$(`said = 0; document.getElementById('camera-toggle').click()`);
     check('the camera stops', await camera.until(`document.getElementById('preview').srcObject === null && document.getElementById('camera-status').textContent === 'The camera is off.'`));
     check('and the headset says so', await viewer.until(`!telepTest.screen.picture.visible && ${says('viewer-status', 'Looking for a camera')}`), await viewer.text('viewer-status'));
+    check('having left, it says nothing more at the relay', (await camera.$('said')) === 0, await camera.$('said'));
     await camera.click('#camera-toggle');
-    // At once, as a rule. But Trystero gives its goodbye a tenth of a second to go out, and where that is
-    // lost, on a busy computer or a poor network, the other side takes some 10 s to notice.
-    check('started again, it is found again', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`, 30000), await viewer.text('viewer-status'));
+    check('started again, it is found again at once', await viewer.until(`telepTest.feed.ready && telepTest.screen.picture.visible`, 8000), await viewer.text('viewer-status'));
     await camera.$('window.lens = 2');
     await camera.choose('picture', '1080');
     check('the lens entered for the ultrawide was remembered', await camera.until(`document.getElementById('lens-mm').value === '14' && ${says('lens-from', 'As you set it')}`, 8000), await camera.$(`document.getElementById('lens-mm').value`));

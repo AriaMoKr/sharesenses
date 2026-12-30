@@ -1,7 +1,7 @@
 // The connection between the devices. The session layer (layersharedsession) finds the others with the
 // same code and carries small messages; pictures and sound go over the same Trystero room, which
 // joinRoom gives again when asked for a room this page is already in.
-import { joinRoom } from 'trystero';
+import { getRelaySockets, joinRoom } from 'trystero';
 import { joinSession } from 'layersharedsession/session.js';
 import { loadIdentity } from 'layersharedsession/identity.js';
 import { startAt } from './sdp.js';
@@ -9,15 +9,53 @@ import { startAt } from './sdp.js';
 // This site's own: a code shared with the hallway's sites must not lead their visitors to a camera.
 export const APP_ID = 'ariamokr-telep';
 
-/** What a picture may use from its first second: enough for 1080p, and within the least the camera page offers. */
+/** What the first picture may use from its first second: enough for 1080p, and within the least the camera page offers. */
 const START_KBPS = 4000;
 
 class QuickConnection extends RTCPeerConnection {
+  /** The tracks there were as the first picture was sent from here, by their `mid`; null until then. @type {Set<string|null>|null} */
+  #first = null;
+
   /** @param {any} [description] */
-  setRemoteDescription(description) {
+  async setRemoteDescription(description) {
     const { type, sdp } = description ?? {};
-    return super.setRemoteDescription(sdp ? { type, sdp: startAt(sdp, START_KBPS) } : description);
+    if (!sdp) return super.setRemoteDescription(description);
+    // Told again for a later picture, Chrome would forget what the connection has come to carry, and begin anew at this.
+    await super.setRemoteDescription({ type, sdp: startAt(sdp, START_KBPS, (mid) => this.#first?.has(mid) ?? true) });
+    const all = this.getTransceivers();
+    if (all.some(({ mid, sender }) => mid && sender.track?.kind === 'video')) this.#first ??= new Set(all.map(({ mid }) => mid));
   }
+
+  /**
+   * A browser numbers what goes into the packets' headers by the first tracks there are, and differently for a voice and a
+   * picture. Two that begin at the same moment, each with another, can't agree then: the one that gives way still has its
+   * own numbers, and refuses the other's (Chrome 158). They'd lose each other, and again as they meet anew. With a place for
+   * a sound always first, the numbers are the same.
+   * @param {MediaStreamTrack} track @param {MediaStream[]} streams
+   */
+  addTrack(track, ...streams) {
+    if (track.kind === 'video' && !this.getTransceivers().length) this.addTransceiver('audio', { direction: 'recvonly' });
+    return super.addTrack(track, ...streams);
+  }
+}
+
+/** Whether this page has left its room, or is just leaving it. */
+let away = false;
+
+/**
+ * Leaves the room, and says nothing more at the relays until it joins again. For Trystero (0.26) it's still there for a tenth
+ * of a second: as the others hang up, it looks for them anew, and may agree on a connection just before it's gone. They'd wait
+ * for that one for 23 s, and not take notice of a page that has come back meanwhile.
+ * @param {import('layersharedsession/session.js').Session} session
+ */
+function leave(session) {
+  away = true;
+  for (const socket of Object.values(getRelaySockets())) {
+    socket.send = (data) => {
+      if (!away || !String(data).startsWith('["EVENT"')) WebSocket.prototype.send.call(socket, data);
+    };
+  }
+  return session.leave();
 }
 
 /** sessionStorage or localStorage, or null where the browser blocks it. @param {'sessionStorage'|'localStorage'} name */
@@ -42,6 +80,7 @@ export function store(name) {
  * @param {{ code: string, page: 'camera'|'viewer'|'both' }} o  both: a headset that watches and is watched
  */
 export function connect({ code, page }) {
+  away = false;
   // tools/e2e.mjs puts its own relay here, so a test needs no other server.
   const config = { rtcPolyfill: QuickConnection, ...globalThis.telepTest?.config };
   const session = joinSession({
@@ -75,7 +114,7 @@ export function connect({ code, page }) {
     replace: (from, to, peerIds) => (peerIds.length ? Promise.all(room.replaceTrack(from, to, { target: peerIds })) : Promise.resolve([])),
     /** @param {(stream: MediaStream, peerId: string, kind: string) => void} fn */
     onStream: (fn) => void listeners.add(fn),
-    leave: () => session.leave(),
+    leave: () => leave(session),
   };
 }
 

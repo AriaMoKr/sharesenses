@@ -1029,30 +1029,45 @@ export function open(code, shared = null, one = false) {
   return mine;
 }
 
+/** The codecs each sender was refused. @type {WeakMap<RTCRtpSender, string[]>} */
+const refused = new WeakMap();
+
 /**
  * Sets the most a sender may use and its codec, where they aren't already what's wanted. The codec
  * must be one both browsers agreed on, so this waits (is called again) until they have.
  *
  * When the network is short, the picture keeps its size and comes less often. Chrome's own way is a
  * smaller picture, which had not grown back 9 s after the network had; kept, it was back in 2 s.
+ *
+ * A browser may refuse a codec it had agreed on, as its chip can't code it, or not once more just now. With it the rest
+ * would be refused as well, and a picture turned off would go on being sent. So that sender does without this codec.
  * @param {RTCRtpSender} sender
  * @param {boolean} on  whether anything is sent at all
  * @param {number} mbps
  * @param {string[]} codecNames  the first of them that both have; none for the browser's choice
+ * @returns {Promise<void>}
  */
 async function tune(sender, on, mbps, codecNames) {
   const parameters = sender.getParameters();
   const encoding = /** @type {any} */ (parameters.encodings?.[0]);
   if (!encoding || !parameters.codecs?.length) return;
   const mime = (c) => c?.mimeType.toLowerCase() ?? '';
-  const codec = codecNames.map((name) => parameters.codecs.find((c) => mime(c) === `video/${name}`.toLowerCase())).find((c) => c);
+  const without = refused.get(sender) ?? [];
+  const codec = codecNames.map((name) => parameters.codecs.find((c) => mime(c) === `video/${name}`.toLowerCase())).find((c) => c && !without.includes(mime(c)));
   if (encoding.maxBitrate === mbps * 1e6 && mime(encoding.codec) === mime(codec) && (encoding.active ?? true) === on) return;
   encoding.maxBitrate = mbps * 1e6;
   encoding.active = on;
   /** @type {any} */ (parameters).degradationPreference = 'maintain-resolution';
   if (codec) encoding.codec = codec;
   else delete encoding.codec;
-  await sender.setParameters(parameters);
+  try {
+    await sender.setParameters(parameters);
+  } catch (err) {
+    if (!codec || /** @type {any} */ (err).name !== 'InvalidModificationError') throw err;
+    console.warn(`telep: the browser won't send ${codec.mimeType} here`, err);
+    refused.set(sender, [...without, mime(codec)]);
+    await tune(sender, on, mbps, codecNames);
+  }
 }
 
 /** Lets a sound go on, or holds it back. @param {RTCRtpSender} sender @param {boolean} on */

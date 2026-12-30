@@ -29,7 +29,8 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
 - `link.js`: joins through the layer's `joinSession`, then asks Trystero's `joinRoom` for the same
   room, which gives the one already joined, to send streams. The layer has no video of its own.
   `APP_ID` is this site's own, so a code shared with the Hallway's sites can't lead to a camera.
-  `QuickConnection` goes in as Trystero's `rtcPolyfill` option, for `sdp.js`'s starting rate.
+  `QuickConnection` goes in as Trystero's `rtcPolyfill` option, for `sdp.js`'s starting rate, and so that two can begin
+  at the same moment. `leave` sees to it that a page can come back at once.
 - `camera-page.js`: the camera, the microphone, who may watch, what goes to whom, and each sender's rate and codec.
 - `ways.js`, pure: what each side wants of the other's picture and sound, and how the pages say what goes each way.
 - In 3D, on the tablet: `depth-camera.js` (Chrome's AR session: the picture as a video track, and with each
@@ -105,9 +106,10 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   wearer what is sent in a small canvas.
 - In a picture for each eye, each eye's plane is centred before that eye (`screen.split`), so that what is far away is far
   away. Pinned, both planes are where the picture is. `sizeOf()` is the size of one of the two, not of the video.
-- How far a Quest's cameras look down (`LOOKS_DOWN`, 11°) isn't confirmed, nor where they sit (`USUAL_POSE`). `adb shell
-  dumpsys media.camera` would tell, by `android.lens.poseRotation` and `poseTranslation`; or the browser, by a track's
-  `lensRotation` and `lensTranslation`, which `poseOf` takes if they're there and can be right.
+- How far a Quest's cameras look down (`LOOKS_DOWN`, 11°) and where they sit (`USUAL_POSE`) wasn't read from one, but with it
+  the marks were right on things 2.3 m away (2026-12-29), where a degree is 4 cm. `adb shell dumpsys media.camera` would
+  tell exactly, by `android.lens.poseRotation` and `poseTranslation`; or the browser, by a track's `lensRotation` and
+  `lensTranslation`, which `poseOf` takes if they're there and can be right.
 - **What is pointed at is told by the cameras that saw it, at a time by their own clock** (`takenThere`), and the headset looks
   up where its head was then (`trail`). Told as a direction in the room, it would be off by what the head did since.
 - **The ray meets a thing where it comes to be as far off as what is seen there**, and smoothly. Where that jumps, the ray goes
@@ -134,6 +136,14 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   false, so nothing is coded or sent, and it's back within 0.2 s. Taking the stream back would have to be agreed on each
   time, and adds lines to the SDP that stay. A track that is only disabled goes on sending silence. Its turns and depths go
   to `seeing()` only.
+- **Only the first picture on a connection is told at what rate to begin** (`QuickConnection`). Told again for the next one,
+  Chrome forgets what the connection has come to carry: on the Quest, the cameras off and on again meant two minutes at a
+  third of the data and up. That shows only with a sound beside the picture; two bare connections without one don't do it.
+- **Two that send at the same moment** (`addTrack` in link.js) must number the packets' headers alike, or Chrome 158 refuses
+  the other's offer after a rollback ("RTP extension ID reassignment not supported"), and Trystero begins anew, for the same
+  to happen. The numbers go by the first kind of track, so there's always a place for a sound before a picture.
+- **`setParameters` is all or nothing**, and now and then Chrome refuses H265 though it had agreed on it. `tune` then does
+  without it. Before, "send nothing" was refused along with it, and what was turned off went on.
 - With two headsets, the cameras and the voice are on or off each by itself. The ticks `my-picture` and `my-voice` say
   what is to be sent, and `link` is set once something was started. In VR, `press()` starts the one alone, whatever was
   ticked. The other side drops the last picture when the cameras go off, or it would hang there while they talk on.
@@ -168,8 +178,12 @@ npm run e2e   # tools/e2e.mjs: both devices in one headless Chrome, over a relay
   under Windows, adding up only the alpha mixed samples of neighbours, seen as hairlines along the cells.
 - A message of up to 16 kB goes out at once; Trystero first asks the other side about a larger one. So a
   depth that would be larger is packed in coarser steps.
-- After Stop and Start the headset finds the camera within half a second, unless Trystero's goodbye was lost,
-  for which it allows a tenth of a second. Then it takes some 10 s.
+- **A page that has left says nothing more at the relays** (`leave` in link.js). For Trystero 0.26 it's still in the room for a
+  tenth of a second: as the others hang up, it looked for them anew, and with a relay 10 to 45 ms away it agreed on a
+  connection just before it was gone. They wait 23 s for that one, deaf to the page when it's back, which soon calls only once a
+  minute. So after Stop and Start within 2 s, the headset mostly didn't find the camera again within 50 s. Now it takes half a
+  second. The e2e's own relay answers at once, which hid it; `devices` puts it 25 ms away. Trystero 0.27 counts a room as left
+  from the first moment.
 - What `timing.js` learned holds only for the clock it was learned by. In the first second or two Chrome
   gives no `captureTime`, and `feed.js` goes by the frame's arrival, which is some 70 ms off from it.
   `feed.clock` says which it is, and `look()` starts over when it changes. Each answer comes with its

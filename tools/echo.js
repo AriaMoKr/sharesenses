@@ -48,6 +48,7 @@
     if (!faces) {
       faces = its.mine.faces;
       its.mine.faces = () => {};
+      its.mine.ownRoom = true; // that room is where they are marked; else whoever points is warned that nobody sees it
       // What they point at in this picture is in their own room: so they are told, as if someone here did.
       its.mine.marked = (id, mark) => {
         const step = mark && said.toSorted((a, b) => Math.abs(a.here - mark.t) - Math.abs(b.here - mark.t))[0];

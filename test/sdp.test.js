@@ -22,6 +22,13 @@ test('each video format gets the rate, whether or not it had settings', () => {
   assert.ok(out.includes('a=fmtp:103 level-asymmetry-allowed=1;packetization-mode=1;x-google-start-bitrate=4000'));
 });
 
+test('or only the pictures that are asked for, each by its mid', () => {
+  const two = [...sdp.split('\r\n').slice(0, -1), 'a=mid:1', 'm=video 9 UDP/TLS/RTP/SAVPF 96', 'a=mid:2', 'a=rtpmap:96 VP8/90000', ''].join('\r\n');
+  const [first, later] = startAt(two, 4000, (mid) => mid !== '2').split('a=mid:1');
+  assert.equal(first, startAt(sdp, 4000));
+  assert.equal(later, two.split('a=mid:1')[1]);
+});
+
 test('sound and resending are left as they were, and nothing else changes', () => {
   const out = startAt(sdp, 4000).split('\r\n');
   assert.ok(out.includes('a=fmtp:111 minptime=10;useinbandfec=1'));
